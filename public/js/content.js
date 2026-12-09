@@ -112,6 +112,8 @@ export const officialSources = [
   { title:'SSC CGL', desc:'Tier I and II scheme and syllabus', url:'https://ssc.gov.in/api/attachment/uploads/masterData/NoticeBoards/Notice_of_adv_cgl_2026.pdf#page=25' },
   { title:'Railway Recruitment Boards', desc:'NTPC undergraduate notice and syllabus', url:'https://www.rrbcdg.gov.in/uploads/2025/07-NTPCUG/072025NTPCUG-CEN.pdf#page=19' },
   { title:'IBPS PO/MT', desc:'Recruitment process and exam pattern', url:'https://www.ibps.in/index.php/management-trainees-xvi/' },
+  { title:'TNPSC Group IV', desc:'Example state commission syllabus', url:'https://www.tnpsc.gov.in/static_pdf/syllabus/final_g4_syll_english.pdf#page=1' },
+  { title:'UPSC NDA & NA', desc:'Defence entry mathematics and general ability syllabus', url:'https://www.upsc.gov.in/uploads/2026/05/National-Defence-Academy-and-Naval-Academy-Examination-I-2026-Notice-E.pdf#page=18' },
   { title:'NCERT textbooks', desc:'School-level geography, science and mathematics', url:ncert.url },
   { title:'Constitution of India', desc:'Legislative Department reference edition', url:constitution.url },
   { title:'Reserve Bank of India', desc:'Monetary policy tools and instruments', url:rbi.url },

@@ -1,0 +1,131 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, before, test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const playwright = require('playwright');
+const names = (process.env.ARENA_BROWSERS || 'chromium,firefox,webkit').split(',');
+let server, url, directory, reviewerKey;
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(),'arena-browser-'));
+  server = spawn(process.execPath,['scripts/serve.mjs'],{
+    env:{ ...process.env,PORT:'0',ARENA_DATA_DIR:directory },
+    stdio:['ignore','pipe','pipe']
+  });
+  url = await new Promise((resolveURL,reject) => {
+    let output = '';
+    const timer = setTimeout(() => reject(new Error('Server did not start: ' + output)),12000);
+    server.stdout.on('data',bytes => {
+      output += bytes;
+      const address = output.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+      if (address) { clearTimeout(timer); resolveURL(address); }
+    });
+    server.stderr.on('data',bytes => { output += bytes; });
+    server.once('exit',code => { clearTimeout(timer); reject(new Error('Server exited ' + code + ': ' + output)); });
+  });
+  reviewerKey = (await readFile(join(directory,'review-key.txt'),'utf8')).trim();
+});
+after(async () => {
+  if (server && server.exitCode === null) { server.kill(); await once(server,'exit'); }
+  if (directory) await rm(directory,{recursive:true,force:true});
+});
+const screenshot = async (page, name) => {
+  if (!process.env.ARENA_SCREENSHOTS) return;
+  await mkdir(process.env.ARENA_SCREENSHOTS,{recursive:true});
+  await page.screenshot({path:resolve(process.env.ARENA_SCREENSHOTS,name + '.png'),fullPage:false});
+};
+async function pageFor(t, name, viewport) {
+  const browser = await playwright[name].launch(name === 'chromium' && process.env.ARENA_CHROME
+    ? { executablePath:process.env.ARENA_CHROME } : {});
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport, reducedMotion:'reduce' });
+  const errors = [];
+  page.on('pageerror',error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors,[]));
+  await page.goto(url);
+  return page;
+}
+for (const name of names) {
+  test(name + ': filters, keyboard quiz, replay, and persisted score', {timeout:60_000}, async t => {
+    const page = await pageFor(t,name,{width:1440,height:1000});
+    await page.getByRole('heading',{ name:'Train like a contender.' }).waitFor();
+    await screenshot(page,'desktop-' + name);
+    await page.getByRole('button',{name:'Banking',exact:true}).click();
+    assert.equal(await page.locator('.episode-card').count(),4);
+    await page.getByRole('link',{name:'Browse episodes'}).click();
+    await page.getByRole('searchbox',{name:'Search episodes'}).fill('constitution');
+    assert.equal(await page.locator('.episode-card').count(),1);
+    await page.getByRole('link',{name:/The Constitution Cup/}).click();
+    await page.getByRole('button',{name:'Start round'}).click();
+    await page.keyboard.press('1');
+    assert.equal(await page.locator('[data-choice="0"]').getAttribute('aria-pressed'),'true');
+    await screenshot(page,'quiz-' + name);
+    for (let i=0;i<6;i++) {
+      if (i === 0) {
+        await page.getByRole('button',{name:'Check answer'}).click();
+        await page.getByText(/enforcement of Part III rights/).waitFor();
+      } else await page.getByRole('button',{name:'Skip',exact:true}).click();
+      await page.getByRole('button',{name:i === 5 ? 'See results' : 'Next question'}).click();
+    }
+    await page.getByRole('heading',{name:'Round complete'}).waitFor();
+    assert.equal(await page.locator('.review-list details').count(),6);
+    await page.getByRole('link',{name:'My stats',exact:true}).last().click();
+    await page.reload();
+    await page.getByRole('heading',{name:'Your scoreboard'}).waitFor();
+    await page.getByRole('link',{name:'Start a replay'}).click();
+    await page.getByRole('button',{name:'Start round'}).click();
+    await page.getByRole('button',{name:'Exit round'}).click();
+    await page.getByRole('button',{name:'Cancel',exact:true}).click();
+    await page.locator('#question').waitFor();
+    await page.getByRole('button',{name:'Exit round'}).click();
+    await page.getByRole('button',{name:'Leave round'}).click();
+    await page.getByRole('heading',{name:'Pick your episode'}).waitFor();
+  });
+  test(name + ': mobile layout, untimed choice, and expiration', {timeout:60_000}, async t => {
+    const page = await pageFor(t,name,{width:360,height:820});
+    await screenshot(page,'mobile-' + name);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.setViewportSize({width:320,height:720});
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
+    await page.getByRole('button',{name:'Play untimed'}).click();
+    assert.equal(await page.locator('#timer').count(),0);
+    await page.getByRole('button',{name:'Exit round'}).click();
+    await page.getByRole('button',{name:'Leave round'}).click();
+    await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
+    await page.clock.install();
+    await page.getByRole('button',{name:'Start 90-second sprint'}).click();
+    assert.equal(await page.locator('#timer').textContent(),'90s');
+    await page.clock.fastForward(91_000);
+    await page.getByRole('heading',{name:'Time’s up'}).waitFor();
+    assert.match(await page.locator('.result-count').textContent(),/0\/5/);
+  });
+}
+test('real UI persists anonymous upload and reviewer decisions', {timeout:70_000}, async t => {
+  const page = await pageFor(t,names[0],{width:1280,height:900});
+  await page.getByRole('link',{name:'Resources',exact:true}).click();
+  await page.getByLabel('Resource title').fill('Browser evidence sample');
+  await page.getByLabel('Subject',{exact:true}).selectOption('English');
+  await page.getByLabel('Public source link').fill('https://example.org/proof');
+  await page.getByLabel('Attachment').setInputFiles({name:'browser-proof.txt',mimeType:'text/plain',buffer:Buffer.from('A synthetic test submission.')});
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button',{name:'Send for review'}).click();
+  await page.getByText('Received for private review.',{exact:false}).waitFor();
+  await page.getByRole('link',{name:'Editor workspace'}).click();
+  await page.getByLabel('Reviewer access key').fill(reviewerKey);
+  await page.getByRole('button',{name:'Open review queue'}).click();
+  const item = page.locator('article').filter({hasText:'Browser evidence sample'});
+  await item.getByRole('heading').waitFor();
+  const downloaded = page.waitForEvent('download');
+  await item.getByRole('button',{name:'Download browser-proof.txt'}).click();
+  assert.equal((await downloaded).suggestedFilename(),'browser-proof.txt');
+  await item.getByLabel('Decision',{exact:true}).selectOption('approved');
+  await item.getByLabel('Review note').fill('Synthetic evidence recorded.');
+  await item.getByRole('button',{name:'Record decision'}).click();
+  await item.getByText('Synthetic evidence recorded.').waitFor();
+});
