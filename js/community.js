@@ -45,22 +45,63 @@ function googleService() {
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
-      script.onload = () => window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error('Google sign-in could not load.'));
-      script.onerror = () => reject(new Error('Google sign-in could not load.'));
+      const fail = () => {
+        clearTimeout(timer);
+        script.remove();
+        reject(new Error('Google sign-in could not load. Check your internet connection and try again.'));
+      };
+      const timer = setTimeout(fail,12000);
+      script.onload = () => {
+        if (!window.google?.accounts?.id) { fail(); return; }
+        clearTimeout(timer);
+        resolve(window.google.accounts.id);
+      };
+      script.onerror = fail;
       document.head.append(script);
     }).catch(error=>{ googleLibrary=null; throw error; });
   }
   return googleLibrary;
+}
+export async function mountGoogleSignIn(main,onSession) {
+  const target = main.querySelector('#google-button');
+  if (!target || target.dataset.loading === 'true') return;
+  const retry = main.querySelector('[data-account=google]');
+  const status = main.querySelector('#account-status');
+  target.dataset.loading = 'true';
+  retry.hidden = true;
+  status.textContent = 'Loading Google sign-in…';
+  const showError = error => {
+    if (!target.isConnected) return;
+    target.replaceChildren();
+    status.textContent = error.message;
+    retry.hidden = false;
+  };
+  try {
+    const [settings,google] = await Promise.all([api('account/nonce',post()),googleService()]);
+    if (!target.isConnected) return;
+    google.initialize({
+      client_id:settings.client,nonce:settings.nonce,use_fedcm_for_button:true,
+      callback:async ({credential})=>{
+        if (!target.isConnected) return;
+        status.textContent = 'Signing in…';
+        try {
+          await api('account/google',post({credential}));
+          onSession(await refreshSession());
+        } catch (error) { showError(error); }
+      }
+    });
+    target.replaceChildren();
+    google.renderButton(target,{type:'standard',theme:'outline',size:'large',text:'continue_with'});
+    status.textContent = '';
+  } catch (error) { showError(error); }
+  finally { target.dataset.loading = 'false'; }
 }
 function headline(title,description) {
   return `<div class="subhead"><h1 class="heading">${title}</h1><p>${description}</p></div>`;
 }
 export function accountPage(days) {
   const user = authState.user;
-  const signIn = !authState.ready ? '<p>Checking account availability…</p>' :
-    `${authState.google ? '<button type="button" class="button primary" data-account="google">Sign in with Google</button><div id="google-button"></div>' : ''}
-    ${authState.hosted ? '<a class="button secondary" target="_top" href="'+signPath(true)+'">Continue with ChatGPT</a>' : ''}
-    ${!authState.google && !authState.hosted && !authState.local ? '<p class="section-note">Sign-in is unavailable on this deployment. Guest practice is open.</p>' : ''}`;
+  const hostedLink = authState.hosted ? '<a class="button secondary" target="_top" href="'+signPath(true)+'">Continue with ChatGPT</a>' : '';
   const localForm = authState.local ? `<form class="community-compose" id="local-profile">
       <h2>Local profile</h2><p>Use a profile name and passphrase. Your streak and discussion posts are saved on this computer.</p>
       <label>Profile name<input name="name" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_\\-]{3,30}" required></label>
@@ -68,12 +109,18 @@ export function accountPage(days) {
       <div class="button-row"><button class="button primary" name="mode" value="signin">Sign in locally</button>
       <button class="button secondary" name="mode" value="create">Create local profile</button></div>
     </form>` : '';
-  return `<div class="page-narrow">${headline('Your account','Sign in to sync your study streak across devices and join exam discussion groups.')}
+  const alternatives = localForm || hostedLink;
+  const signIn = !authState.ready ? '<p>Checking account availability…</p>' :
+    authState.google ? `<h2>Sign in with Google</h2><p>Use your Gmail or Google Account for your study streak and discussion groups.</p>
+      <div id="google-button"></div><button type="button" class="button secondary" data-account="google" hidden>Retry Google sign-in</button>
+      ${alternatives ? `<details class="section"><summary>${authState.local?'Use an offline profile':'Use an existing ChatGPT profile'}</summary>${alternatives}</details>` : ''}` :
+    alternatives || '<p class="section-note">Sign-in is unavailable on this deployment. Guest practice is open.</p>';
+  return `<div class="page-narrow">${headline('Your account','Sign in to save your study streak and join exam discussion groups.')}
   <div class="panel">
   ${user ? `<h2>${esc(user.alias)}</h2><p>${streak(days,indiaDay())} day synced streak · ${user.provider==='google'?'Google':user.provider==='local'?'Local profile':'ChatGPT'}</p>
   ${user.provider!=='site' ? '<button class="button secondary" data-account="signout" type="button">Sign out</button>' :
     '<a class="button secondary" target="_top" href="'+signPath(false)+'">Sign out</a>'}` :
-    `${localForm}<div class="button-row">${signIn}</div>`}
+    signIn}
   <p id="account-status" class="form-message" role="status"></p></div></div>`;
 }
 function composer(thread) {
@@ -156,20 +203,7 @@ export function bindSocial(main,onSession) {
     const status = main.querySelector('#account-status,#community-status');
     try {
       if (button.dataset.account==='google') {
-        const settings = await api('account/nonce',post());
-        const google = await googleService();
-        const target = main.querySelector('#google-button');
-        if (!target) return;
-        google.initialize({client_id:settings.client,nonce:settings.nonce,use_fedcm_for_button:true,callback:async user=>{
-          try {
-            await api('account/google',post({credential:user.credential}));
-            onSession(await refreshSession());
-          } catch (error) { status.textContent = error.message; }
-        }});
-        target.replaceChildren();
-        google.renderButton(target,{type:'standard',theme:'outline',size:'large',text:'signin_with'});
-        status.textContent = 'Choose your Google account using the button above.';
-        button.hidden = true;
+        await mountGoogleSignIn(main,onSession);
       } else if (button.dataset.account==='signout') {
         await api('account/signout',post());
         onSession(await refreshSession());

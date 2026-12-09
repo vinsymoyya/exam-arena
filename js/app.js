@@ -4,7 +4,7 @@ import { resourcePage, supportEvent, staffPage, staffEvent, bindStaff } from './
 import { EPISODE_COUNT, EPISODE_SIZE, getSeason, getRound, findQuestion, sprintForDay, tracks } from './seasons.js';
 import { getPaperRound } from './papers.js';
 import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults } from './catalog.js';
-import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak } from './community.js';
+import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.1.1';
 import { frequencyView } from './frequency.js';
 
 const main = document.querySelector('main');
@@ -202,7 +202,10 @@ function render() {
     main.innerHTML = seasonPage(getSeason(Number(current.slice(7))),episodeCard);
   }
   else if (current === 'papers') main.innerHTML = paperVault(frequencyView());
-  else if (current === 'account') { main.innerHTML = accountPage(syncDays); }
+  else if (current === 'account') {
+    main.innerHTML = accountPage(syncDays);
+    void mountGoogleSignIn(main,updateSession);
+  }
   else if (current === 'community' || current.startsWith('community/')) {
     const [,channel,thread] = current.split('/');
     main.innerHTML = communityPage(channel,thread);
