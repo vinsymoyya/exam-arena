@@ -65,15 +65,15 @@ for (const name of names) {
     await page.keyboard.press('1');
     assert.equal(await page.locator('[data-choice="0"]').getAttribute('aria-pressed'),'true');
     await screenshot(page,'quiz-' + name);
-    for (let i=0;i<6;i++) {
+    for (let i=0;i<25;i++) {
       if (i === 0) {
         await page.getByRole('button',{name:'Check answer'}).click();
         await page.getByText(/enforcement of Part III rights/).waitFor();
       } else await page.getByRole('button',{name:'Skip',exact:true}).click();
-      await page.getByRole('button',{name:i === 5 ? 'See results' : 'Next question'}).click();
+      await page.getByRole('button',{name:i === 24 ? 'See results' : 'Next question'}).click();
     }
     await page.getByRole('heading',{name:'Round complete'}).waitFor();
-    assert.equal(await page.locator('.review-list details').count(),6);
+    assert.equal(await page.locator('.review-list details').count(),25);
     await page.getByRole('link',{name:'My stats',exact:true}).last().click();
     await page.reload();
     await page.getByRole('heading',{name:'Your scoreboard'}).waitFor();
@@ -93,8 +93,15 @@ for (const name of names) {
     await page.setViewportSize({width:320,height:720});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
-    await page.getByRole('button',{name:'Play untimed'}).click();
+    await page.getByRole('link',{name:'Find 35-question untimed quizzes'}).click();
+    await page.getByRole('link',{name:/Quiz 1 Core Mock/i}).click();
+    await page.getByRole('button',{name:'Start untimed quiz'}).click();
+    await page.getByText('Question 1 of 35',{exact:true}).waitFor();
     assert.equal(await page.locator('#timer').count(),0);
+    await page.getByRole('button',{name:'Skip',exact:true}).click();
+    await page.getByRole('button',{name:'Next question'}).click();
+    await page.reload();
+    await page.getByText('Question 2 of 35',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Exit round'}).click();
     await page.getByRole('button',{name:'Leave round'}).click();
     await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
@@ -106,6 +113,54 @@ for (const name of names) {
     assert.match(await page.locator('.result-count').textContent(),/0\/5/);
   });
 }
+test('AEE learner navigates a 10-episode season, paper archive and guest-readable community', {timeout:45_000}, async t => {
+  const page = await pageFor(t,names[0],{width:1280,height:900});
+  await page.getByRole('link',{name:/APPSC AEE/}).first().click();
+  await page.getByText('25 seasons found',{exact:true}).waitFor();
+  await page.getByRole('link',{name:/SEASON 201/}).click();
+  await page.getByRole('heading',{name:'Untimed quizzes'}).waitFor();
+  assert.equal(await page.locator('.episode-card').count(),10);
+  await page.getByRole('link',{name:'Paper Vault',exact:true}).click();
+  await page.getByText('50 paper packs found',{exact:true}).waitFor();
+  await page.getByLabel('Search by exam, year or paper code').fill('19/2022');
+  await page.getByText('2 paper packs found',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Community',exact:true}).click();
+  await page.getByText('This group has no topics yet.',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Civil AE & JE',exact:true}).click();
+  await page.getByRole('heading',{name:'Civil AE & JE'}).waitFor();
+  await page.getByRole('link',{name:'Sign in',exact:true}).last().click();
+  await page.getByRole('heading',{name:'Your account'}).waitFor();
+});
+test('offline local profile records an IST streak and posts a topic and reply', {timeout:45_000}, async t => {
+  const page = await pageFor(t,names[0],{width:1280,height:900});
+  await page.getByRole('link',{name:'Sign in',exact:true}).click();
+  await page.getByLabel('Profile name').fill('local-student');
+  await page.getByLabel('Passphrase').fill('local synthetic passphrase');
+  await page.getByRole('button',{name:'Create local profile'}).click();
+  await page.getByRole('heading',{name:/^Player /}).waitFor();
+  await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
+  await page.getByRole('button',{name:'Start 90-second sprint'}).click();
+  await page.locator('[data-choice="0"]').click();
+  await page.getByRole('button',{name:'Submit answer'}).click();
+  for (let i=0;i<4;i++) await page.getByRole('button',{name:'Skip',exact:true}).click();
+  await page.getByRole('heading',{name:'Round complete'}).waitFor();
+  await page.getByRole('link',{name:'Account',exact:true}).click();
+  await page.getByText(/1 day synced streak.*Local profile/).waitFor();
+  await page.getByRole('link',{name:'Community',exact:true}).click();
+  await page.getByLabel('Topic title').fill('Offline revision question');
+  await page.getByLabel('Message').fill('Why is the reaction symmetric for a central point load?');
+  await page.getByRole('button',{name:'Post topic'}).click();
+  await page.getByRole('heading',{name:'Offline revision question'}).waitFor();
+  await page.getByLabel('Reply',{exact:true}).fill('Because both loading and support placement are symmetric.');
+  await page.getByRole('button',{name:'Post reply'}).click();
+  await page.getByText('Because both loading and support placement are symmetric.').waitFor();
+  await page.getByRole('link',{name:'Account',exact:true}).click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await page.getByLabel('Profile name').fill('local-student');
+  await page.getByLabel('Passphrase').fill('local synthetic passphrase');
+  await page.getByRole('button',{name:'Sign in locally',exact:true}).click();
+  await page.getByText(/1 day synced streak.*Local profile/).waitFor();
+});
 test('real UI persists anonymous upload and reviewer decisions', {timeout:70_000}, async t => {
   const page = await pageFor(t,names[0],{width:1280,height:900});
   await page.getByRole('link',{name:'Resources',exact:true}).click();

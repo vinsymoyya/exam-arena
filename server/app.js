@@ -1,3 +1,5 @@
+import { createSocial } from './social.js';
+
 const FILE_LIMIT = 4 * 1024 * 1024;
 const BODY_LIMIT = FILE_LIMIT + 32 * 1024;
 const HEADER_LIMIT = 8192;
@@ -173,13 +175,17 @@ async function review(request, bucket, path, url, expected) {
   if (!accepted) throw new ApiError(409,'This resource already has a decision. Reload the queue to see it.');
   return json({ submission:{ ...item.entry,decision } });
 }
-export function createApp(assets = {}, bundledDigest = '') {
+export function createApp(assets = {}, bundledDigest = '', config = {}) {
+  const social = createSocial(config,{json,readBody,checkOrigin,digest,ApiError,createdOnly});
   return { async fetch(request, env = {}) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith('/api/')) {
       try {
         if (path === '/api/health' && request.method === 'GET') return json({ ok:true, intake:Boolean(env.BUCKET) });
+        if (path.startsWith('/api/account/') || path.startsWith('/api/community/')) {
+          return await social(request,url,{...env,ARENA_REVIEW_DIGEST:env.ARENA_REVIEW_DIGEST || bundledDigest});
+        }
         if (!env.BUCKET) throw new ApiError(503,'The resource review service is unavailable.');
         const expected = env.ARENA_REVIEW_DIGEST || bundledDigest;
         if (!expected) throw new ApiError(503,'The resource review service is not configured.');
@@ -194,11 +200,16 @@ export function createApp(assets = {}, bundledDigest = '') {
     const asset = Object.hasOwn(assets,path) ? assets[path] : null;
     if (!asset) return new Response('Not found',{status:404});
     const [type, bytes] = asset;
+    const google = Boolean((env.ARENA_GOOGLE_CLIENT_ID || config.googleClient) && (env.ARENA_SESSION_KEY || config.sessionKey));
+    const identityHost = google ? ' https://accounts.google.com/gsi/' : '';
     return new Response(request.method === 'HEAD' ? null : Uint8Array.from(atob(bytes), char => char.charCodeAt(0)),{ headers:{
       'Content-Type':type,'Cache-Control':path === '/' ? 'public, max-age=300' : 'public, max-age=3600',
       'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin',
       'Permissions-Policy':'camera=(), geolocation=(), microphone=()',
-      'Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"
+      ...(google ? {'Cross-Origin-Opener-Policy':'same-origin-allow-popups'} : {}),
+      'Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self'"+identityHost+"; script-src 'self'"+identityHost+
+        "; font-src 'self'; connect-src 'self'"+identityHost+"; frame-src 'self'"+identityHost+
+        "; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"
     } });
   } };
 }

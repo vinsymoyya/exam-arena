@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { createApp } from '../server/app.js';
+import { DiskBucket } from '../scripts/disk-bucket.mjs';
+
+const origin='https://arena.example';
+const client='exam-arena-test.apps.googleusercontent.com';
+const fakeKey='z'.repeat(48);
+const enc= new TextEncoder();
+async function room(t,settings={}) {
+  const dir=await mkdtemp(join(tmpdir(),'arena-accounts-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const env={BUCKET:new DiskBucket(dir)};
+  const app=createApp({},'',settings);
+  return async (path,{method='GET',body,siteUser,cookie,sameOrigin=true}={})=>{
+    const headers=new Headers();
+    if (siteUser) headers.set('oai-authenticated-user-id',siteUser);
+    if (cookie) headers.set('Cookie',cookie);
+    if (sameOrigin) headers.set('Origin',origin);
+    if (body!==undefined) headers.set('Content-Type','application/json');
+    return app.fetch(new Request(origin+'/api/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);
+  };
+}
+test('anonymous browsers can read channels and local HTTP never trusts a supplied Sites identity',async t=>{
+  const api=await room(t);
+  const anon=await api('account/session',{siteUser:'untrusted_fake_profile'});
+  assert.deepEqual(await anon.json(),{user:null,google:false,hosted:false,local:false,days:[]});
+  assert.equal((await api('community/aee-civil')).status,200);
+  assert.equal((await api('community/aee-civil',{method:'POST',siteUser:'untrusted_fake_profile',body:{title:'Topic',body:'Text'}})).status,401);
+  assert.equal((await api('account/streak',{method:'POST'})).status,401);
+});
+test('verified hosted identities have private, idempotent IST streak days',async t=>{
+  const api=await room(t,{sitesIdentity:true});
+  const siteUser='hosted-account-first';
+  const first=await api('account/streak',{method:'POST',siteUser});
+  const days=(await first.json()).days;
+  assert.equal(days.length,1);
+  assert.equal(days[0],new Date(Date.now()+330*60_000).toISOString().slice(0,10));
+  const duplicates = await Promise.all(Array.from({length:4},()=>api('account/streak',{method:'POST',siteUser})));
+  for (const response of duplicates) assert.deepEqual((await response.json()).days,days);
+  const other=await api('account/session',{siteUser:'hosted-account-other'});
+  assert.deepEqual((await other.json()).days,[]);
+});
+test('community topics and replies stay in their channel and owners can remove posts',async t=>{
+  const api=await room(t,{sitesIdentity:true});
+  const first='engineering-student-1',second='engineering-student-2';
+  const endpoint='community/aee-civil';
+  const form={title:'Shear force question',body:'At which section does the shear change sign?'};
+  const cross=await api(endpoint,{method:'POST',siteUser:first,body:form,sameOrigin:false});
+  assert.equal(cross.status,403);
+  const response=await api(endpoint,{method:'POST',siteUser:first,body:form});
+  assert.equal(response.status,201);
+  const {post}=await response.json();
+  assert.equal(post.mine,true);
+  assert.equal(post.author,undefined);
+  const discussion=endpoint+'/'+post.id;
+  const reply=await api(discussion,{method:'POST',siteUser:second,body:{body:'Use the vertical force balance on each side.'}});
+  assert.equal(reply.status,201);
+  const {post:answer}=await reply.json();
+  const item=await(await api(discussion,{siteUser:second})).json();
+  assert.equal(item.topic.mine,false);
+  assert.equal(item.posts[0].mine,true);
+  assert.equal((await api('community/civil-je/'+post.id)).status,404);
+  assert.equal((await api(discussion+'/report/'+answer.id,{method:'POST',siteUser:first})).status,200);
+  assert.equal((await api(discussion+'/hide/'+answer.id,{method:'POST',siteUser:first})).status,403);
+  assert.equal((await api(discussion+'/hide/'+answer.id,{method:'POST',siteUser:second})).status,200);
+  assert.deepEqual((await(await api(discussion)).json()).posts,[]);
+});
+test('Google exchange verifies RS256, audience, one-time nonce and secure session cookies',async t=>{
+  const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+  const key={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'key-one',alg:'RS256'};
+  const api=await room(t,{googleClient:client,sessionKey:fakeKey,fetch:async()=>Response.json({keys:[key]})});
+  const nonceRes=await api('account/nonce',{method:'POST'});
+  const {nonce}=await nonceRes.json();
+  const nonceCookie=nonceRes.headers.getSetCookie()[0].split(';')[0];
+  const segment=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
+  const now=Math.floor(Date.now()/1000);
+  const claims={sub:'google-synthetic-candidate',aud:client,iss:'https://accounts.google.com',nonce,iat:now,exp:now+300,email_verified:true};
+  const jwt=async modifications=>{
+    const input=segment({alg:'RS256',kid:'key-one'})+'.'+segment({...claims,...modifications});
+    const sig=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,enc.encode(input));
+    return input+'.'+Buffer.from(sig).toString('base64url');
+  };
+  const exchange=async credential=>api('account/google',{method:'POST',body:{credential},cookie:nonceCookie});
+  assert.equal((await exchange(await jwt({aud:'wrong-audience'}))).status,401);
+  assert.equal((await exchange(await jwt({nonce:'other-nonce'}))).status,401);
+  const accepted=await exchange(await jwt({}));
+  assert.equal(accepted.status,200);
+  const [authenticated,cleared]=accepted.headers.getSetCookie();
+  assert.match(authenticated,/HttpOnly; SameSite=Lax; Max-Age=\d+; Secure/);
+  assert.match(cleared,/arena_nonce=;.*Max-Age=0/);
+  const cookie=authenticated.split(';')[0];
+  const session=await api('account/session',{cookie});
+  assert.match((await session.json()).user.alias,/^Player /);
+  assert.equal((await exchange(await jwt({}))).status,401);
+  assert.equal((await api('account/streak',{method:'POST',cookie:cookie+'a'})).status,401);
+  assert.equal((await api('account/streak',{method:'POST',cookie})).status,200);
+});

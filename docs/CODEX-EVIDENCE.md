@@ -40,3 +40,10 @@ The app launch covers six exam families with a starter bank of 48 English-langua
 - Chromium passed three browser tests covering desktop and 320–360px layouts, keyboard play, search, sprint expiry, replay, uploads, downloads and editorial decisions.
 - The initial browser run exposed unreliable labels on the subject and decision menus. Explicit label associations corrected the issue, and the next run passed the upload and reviewer flow.
 - The public deployment served the home page without a login. The live API accepted an anonymous synthetic text attachment, refused anonymous review access, served the attachment to an authenticated reviewer and persisted a decision. [Live game](https://exam-arena.vinsyoffice.chatgpt.site)
+
+## Season expansion
+
+- [Curriculum and question factory](../public/js/seasons.js) define 500 seasons, 5,000 guided episodes and 1,000 untimed quizzes. [Catalogue tests](../tests/seasons.test.mjs) walk every question slot and check the civil formulas on independent examples.
+- [Paper Vault](../public/js/papers.js) links previous GATE, UPSC, APPSC and Kerala PSC material. [The frequency script](../scripts/paper-frequency.py) reruns the keyword counts across six downloaded official GATE Civil papers. The app publishes only summaries and source links.
+- [Account and community tests](../tests/social.test.mjs) verify Google ID-token signatures with a synthetic RSA key, nonce replay protection, cross-device streak storage, separate discussion channels and reply ownership.
+- The Node release adds full offline support through local profiles and disk-backed data. [Instructions](../README.md#run-it-locally)

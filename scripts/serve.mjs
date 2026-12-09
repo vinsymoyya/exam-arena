@@ -10,6 +10,7 @@ import { createApp, digest } from '../server/app.js';
 
 const port = Number(process.env.PORT ?? 4173);
 const host = process.env.ARENA_BIND ?? '127.0.0.1';
+const localProfiles = host === '127.0.0.1' && !process.env.ARENA_ORIGIN;
 const dir = resolve(process.env.ARENA_DATA_DIR ?? '.arena/local');
 const filename = resolve(dir,'review-key.txt');
 const bucket = new DiskBucket(resolve(dir,'objects'));
@@ -24,6 +25,15 @@ if (!credential) {
   console.log('Local reviewer key file: ' + filename);
 }
 if (!/^[0-9a-f]{64}$/.test(credential)) throw new Error('ARENA_REVIEW_DIGEST must contain a lowercase SHA-256 digest.');
+let sessionKey = process.env.ARENA_SESSION_KEY;
+if (localProfiles && !sessionKey) {
+  await mkdir(dir,{recursive:true});
+  const keyPath = resolve(dir,'session-key.txt');
+  try { await writeFile(keyPath,randomBytes(32).toString('base64url')+'\n',{flag:'wx',mode:0o600}); }
+  catch (error) { if (error.code!=='EEXIST') throw error; }
+  sessionKey = (await readFile(keyPath,'utf8')).trim();
+}
+if (sessionKey && !/^[A-Za-z0-9_-]{32,128}$/.test(sessionKey)) throw new Error('ARENA_SESSION_KEY must be generated from a high-entropy random value.');
 const server = createServer(async (incoming,outgoing) => {
   try {
     const header = new Headers(incoming.headers);
@@ -36,8 +46,10 @@ const server = createServer(async (incoming,outgoing) => {
       method:incoming.method,headers:header,
       ...(['GET','HEAD'].includes(incoming.method) ? {} : {body:Readable.toWeb(incoming),duplex:'half'})
     });
-    const response = await app.fetch(request,{ BUCKET:bucket,ARENA_REVIEW_DIGEST:credential });
-    outgoing.writeHead(response.status,Object.fromEntries(response.headers));
+    const response = await app.fetch(request,{ BUCKET:bucket,ARENA_REVIEW_DIGEST:credential,
+      ARENA_GOOGLE_CLIENT_ID:process.env.ARENA_GOOGLE_CLIENT_ID,ARENA_SESSION_KEY:sessionKey,ARENA_LOCAL_IDENTITY:localProfiles });
+    const cookies = response.headers.getSetCookie();
+    outgoing.writeHead(response.status,{...Object.fromEntries(response.headers),...(cookies.length?{'Set-Cookie':cookies}:{})});
     if (response.body) await pipeline(Readable.fromWeb(response.body),outgoing);
     else outgoing.end();
   } catch {

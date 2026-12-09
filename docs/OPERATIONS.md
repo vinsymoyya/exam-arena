@@ -10,9 +10,13 @@ The anonymous intake applies a five-per-hour submission limit per network addres
 
 - `PORT` controls the local listening port. The default is `4173` on `127.0.0.1`.
 - `ARENA_DATA_DIR` chooses the local data directory. The default is `.arena/local`.
+- Offline profiles are enabled by the default loopback server. User records, streak dates and discussions are stored under the local data directory. Use a dedicated data directory to run separate local installations.
 - `ARENA_BIND` optionally changes the bind address, and `ARENA_ORIGIN` sets its public HTTPS origin behind a reverse proxy. The disk-backed runnable release is for local usage or a single instance. Serve it behind TLS if exposing it to a wider network.
 - `ARENA_REVIEW_DIGEST` accepts the lowercase SHA-256 digest of a random key for a hosted Worker or Node process. Distribute the key privately. Never commit it. Running locally without this variable generates the key into the ignored data directory.
 - OpenAI Sites uses the `BUCKET` R2 binding in `.openai/hosting.json`. If runtime secret management is unavailable, build with `ARENA_SITE_KEY_FILE` pointing to an ignored file holding a random reviewer key. The build embeds its digest and excludes the key itself. Rotate by building with a new key. Protect the local copy and restrict staff access.
+- Set `ARENA_SITE_ENABLE_IDENTITY=1` only when building for OpenAI Sites dispatch. Hosted sign-in uses the platform identity. An ordinary Node server does not trust incoming identity headers.
+- To enable Google login, configure a Google OAuth **Web application** client with the exact browser origin and production audience. Pass the public ID through `ARENA_GOOGLE_CLIENT_ID` for Node or `ARENA_GOOGLE_CLIENT_FILE` for Sites builds. Set a separately generated random value via `ARENA_SESSION_KEY` or `ARENA_SESSION_KEY_FILE`. The Google client secret is unnecessary for the Identity Services ID-token flow. Keep the session key private.
+- The public privacy page is available at `/privacy.html`. Google’s identity-only flow requests no Gmail scopes.
 
 ## Release checks
 

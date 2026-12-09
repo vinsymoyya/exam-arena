@@ -1,12 +1,12 @@
 {
   "name": "exam-arena",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test tests/core.test.mjs tests/api.test.mjs",
+    "test": "node --test tests/core.test.mjs tests/api.test.mjs tests/seasons.test.mjs tests/social.test.mjs",
     "test:browser": "node --test tests/browser.test.mjs",
     "build": "node scripts/build.mjs"
   }

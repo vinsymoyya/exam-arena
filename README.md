@@ -1,18 +1,22 @@
 # Exam Arena
 
-Exam Arena turns Indian competitive-exam practice into short quiz episodes. Start with a pre-round briefing, play six questions, and learn the reason behind each answer. The Daily Sprint offers five mixed-topic questions that change at midnight India Standard Time. Play it with a 90-second timer or untimed.
+Exam Arena turns Indian competitive-exam preparation into sports-themed practice rounds. Each of the 500 seasons has ten 25-question episodes and two untimed 35-question quizzes. The 90-second Daily Sprint refreshes at midnight India Standard Time.
 
 **[Play Exam Arena](https://exam-arena.vinsyoffice.chatgpt.site)** · **[Codex evidence pack](docs/CODEX-EVIDENCE.md)** · **[Release and operations](docs/OPERATIONS.md)**
 
 ## What you can study
 
-Eight English-language episodes provide 48 original questions across Indian polity, quantitative aptitude, geography, reasoning, modern history, banking, science, and English. Filters mark topic relevance for UPSC, SSC, Railways, Banking, State PSC and Defence preparation. Check the applicable exam notice for the full syllabus.
+The English-language library spans 20 tracks from entry-level exams to UPSC Civil Services & CSAT. Civil Engineering has dedicated APPSC AEE, TGPSC AEE, state AE, UPSC ESE, GATE, SSC JE, RRB JE, irrigation and municipal tracks. Mechanical, electrical, electronics and computing tracks cover other technical subjects. The 160,000 season slots combine curated concepts with parameterized original practice variants. Check the official notifications for the complete syllabi.
 
-Anyone can play, use the resource library and submit study resources without an account. XP, quiz history, personal bests and the replay queue stay in your current browser. The game does not collect learner names or emails.
+The Paper Vault contains 50 official-paper study packs, with linked past papers or answer keys and original worked drills. Its frequency view counts keywords across 390 questions in six official GATE Civil PDFs from 2023–25.
+
+Anyone can play or submit study resources as a guest. Sign in to save your streak and join threaded discussions. XP, personal bests and the replay queue live in browser storage. Unfinished rounds can resume after a refresh in the same tab.
 
 ## Run it locally
 
-Requirements are Git and Node.js 22 or later. The app has no runtime package dependencies.
+Install Node.js 22 or later. On Windows, download and extract the release ZIP, then double-click `start-exam-arena.cmd`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep the launcher window open while you use the app.
+
+You can also run this from a checkout or extracted release:
 
 ```sh
 git clone https://github.com/vinsymoyya/exam-arena.git
@@ -20,7 +24,7 @@ cd exam-arena
 node scripts/serve.mjs
 ```
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The server creates an ignored data directory and prints the local reviewer key's file path. To test editorial review, submit a sample through **Resources**, then open **Editor workspace** and use that key. Local submissions and decisions persist in the data directory.
+The app has no runtime package dependencies. On the local server, open **Sign in → Create local profile** to enable streaks and posts with a username and passphrase. Profiles, streaks, discussions and resource uploads persist under `.arena/local`. The **Resources** editor workspace uses the separate reviewer key whose path the server prints. External references require internet access.
 
 ## Check a change
 
