@@ -120,6 +120,25 @@ test('AEE learner navigates a 10-episode season, paper archive and guest-readabl
   await page.getByRole('link',{name:/SEASON 201/}).click();
   await page.getByRole('heading',{name:'Untimed quizzes'}).waitFor();
   assert.equal(await page.locator('.episode-card').count(),10);
+  await page.getByRole('link',{name:'APPSC AEE Civil pattern'}).click();
+  await page.getByRole('heading',{name:'How the exam works'}).waitFor();
+  await page.getByText(/450 written merit marks/).waitFor();
+  await page.getByRole('heading',{name:'Computer Proficiency Test'}).waitFor();
+  assert.match(await page.getByRole('link',{name:'Official exam notice'}).getAttribute('href'),/psc\.ap\.gov\.in/);
+  await page.setViewportSize({width:320,height:780});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=320));
+  await page.getByRole('button',{name:'Start round'}).click();
+  await page.getByText('Question 1 of 25',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Skip',exact:true}).click();
+  await page.getByRole('link',{name:'APPSC Notification 27/2026'}).waitFor();
+  await page.reload();
+  await page.getByText('Question 1 of 25',{exact:true}).waitFor();
+  await page.setViewportSize({width:1280,height:900});
+  await page.getByRole('link',{name:'Exam Patterns',exact:true}).click();
+  await page.getByLabel('Exam track').selectOption('tgpsc-aee');
+  await page.getByText('1 pattern episode',{exact:true}).waitFor();
+  await page.getByRole('link',{name:/TGPSC AEE Civil/}).click();
+  await page.getByText(/technical paper carries two-thirds/).waitFor();
   await page.getByRole('link',{name:'Paper Vault',exact:true}).click();
   await page.getByText('50 paper packs found',{exact:true}).waitFor();
   await page.getByLabel('Search by exam, year or paper code').fill('19/2022');
@@ -130,6 +149,51 @@ test('AEE learner navigates a 10-episode season, paper archive and guest-readabl
   await page.getByRole('heading',{name:'Civil AE & JE'}).waitFor();
   await page.getByRole('link',{name:'Sign in',exact:true}).last().click();
   await page.getByRole('heading',{name:'Your account'}).waitFor();
+});
+
+test('Google sign-in UI recovers from a rejected token, syncs the account and signs out', {timeout:45_000}, async t => {
+  const page = await pageFor(t,names[0],{width:320,height:780});
+  let user = null;
+  let exchanges = 0;
+  await page.addInitScript(()=>{
+    window.google = {accounts:{id:{
+      initialize(settings) { this.settings = settings; },
+      renderButton(target) {
+        const button = document.createElement('button');
+        button.textContent = 'Continue with Google';
+        button.onclick = () => this.settings.callback({credential:this.settings.nonce});
+        target.append(button);
+      }
+    }}};
+  });
+  await page.route('**/api/account/*',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    switch (path) {
+      case '/api/account/session':
+        return route.fulfill({json:{user,days:[],google:true,hosted:false,local:false}});
+      case '/api/account/nonce':
+        return route.fulfill({json:{nonce:'fixture-challenge',client:'test.apps.googleusercontent.com'}});
+      case '/api/account/google':
+        assert.deepEqual(route.request().postDataJSON(),{credential:'fixture-challenge'});
+        if (++exchanges===1) return route.fulfill({status:401,json:{error:'The sign-in expired. Try again.'}});
+        user={alias:'Player Synthetic',provider:'google'};
+        return route.fulfill({json:{user}});
+      case '/api/account/signout':
+        user=null;
+        return route.fulfill({json:{user}});
+      default:
+        return route.continue();
+    }
+  });
+  await page.goto(url+'/?fixture=google#account');
+  await page.getByRole('button',{name:'Continue with Google'}).click();
+  await page.getByText('The sign-in expired. Try again.').waitFor();
+  await page.getByRole('button',{name:'Retry Google sign-in'}).click();
+  await page.getByRole('button',{name:'Continue with Google'}).click();
+  await page.getByRole('heading',{name:'Player Synthetic'}).waitFor();
+  await page.getByRole('button',{name:'Sign out'}).click();
+  await page.getByRole('button',{name:'Continue with Google'}).waitFor();
+  assert.equal(exchanges,2);
 });
 test('offline local profile records an IST streak and posts a topic and reply', {timeout:45_000}, async t => {
   const page = await pageFor(t,names[0],{width:1280,height:900});

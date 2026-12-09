@@ -1,4 +1,4 @@
-import { esc } from './catalog.js';
+import { esc } from './catalog.js?v=1.2.0';
 import { indiaDay, streak } from './game.js?v=1.1.0';
 
 export const channels = [

@@ -8,6 +8,8 @@ Exam Arena turns Indian competitive-exam preparation into sports-themed practice
 
 The English-language library spans 20 tracks from entry-level exams to UPSC Civil Services & CSAT. Civil Engineering has dedicated APPSC AEE, TGPSC AEE, state AE, UPSC ESE, GATE, SSC JE, RRB JE, irrigation and municipal tracks. Mechanical, electrical, electronics and computing tracks cover other technical subjects. The 160,000 season slots combine curated concepts with parameterized original practice variants. Check the official notifications for the complete syllabi.
 
+[Exam Patterns](https://exam-arena.vinsyoffice.chatgpt.site/#patterns) covers every track. Each exam episode explains its published cycle, papers, marks, timing and selection rules, then lets you practise with 25 questions. Open it from the main navigation or the exam’s season.
+
 The Paper Vault contains 50 official-paper study packs, with linked past papers or answer keys and original worked drills. Its frequency view counts keywords across 390 questions in six official GATE Civil PDFs from 2023–25.
 
 Anyone can play or submit study resources as a guest. Sign in to save your streak and join threaded discussions. XP, personal bests and the replay queue live in browser storage. Unfinished rounds can resume after a refresh in the same tab.

@@ -11,4 +11,5 @@
 
 - Use exam tags for relevant topics. An exam filter does not imply full coverage of its notification or papers.
 - Use specific notices for state-by-state or post-by-post coverage as those episodes are added.
+- Update exam-pattern episodes in `public/js/exam-pattern-data.js`. Record the exact cycle and scheme locator. Check any corrigenda, post-specific paper choices, qualifying stages, merit totals, and marking rules before publishing. Use a new episode ID when a new cycle materially changes the answers.
 - The launch bank is written in English. Preserve the intended answer if translating an episode later.

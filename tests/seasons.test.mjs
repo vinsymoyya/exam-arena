@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getSeason,findQuestion,getRound,roundsForSeason,SEASON_COUNT,EPISODE_COUNT,MOCK_COUNT,SLOT_COUNT,searchSeasons,sprintForDay } from '../public/js/seasons.js';
+import { getSeason,findQuestion,getRound,roundsForSeason,SEASON_COUNT,EPISODE_COUNT,MOCK_COUNT,SLOT_COUNT,searchSeasons,sprintForDay,tracks } from '../public/js/seasons.js';
 import { getPaperRound,paperPacks } from '../public/js/papers.js';
+import { getPatternEpisode,getPatternQuestion,guidesForTrack,patternGuides } from '../public/js/exam-patterns.js';
 import { generatedQuestion } from '../public/js/drills.js';
 import { cleanProgress, newProgress, summarize } from '../public/js/game.js';
+
+test('every track links to a sourced exam-pattern episode with 25 valid, replayable questions',()=>{
+  const trackIds=new Set(tracks.map(track=>track.id));
+  const episodes=new Set();
+  for (const track of tracks) assert(guidesForTrack(track.id).length,track.title);
+  for (const guide of patternGuides) {
+    assert(guide.tracks.every(id=>trackIds.has(id)),guide.title);
+    assert(!episodes.has(guide.id),guide.id);
+    episodes.add(guide.id);
+    assert.equal(new URL(guide.url).protocol,'https:',guide.id);
+    assert(guide.locator && guide.cycle && guide.stages.length);
+    for (const stage of guide.stages) {
+      if (stage.parts.length && stage.marks!==null) {
+        assert.equal(stage.parts.reduce((total,[,marks])=>total+marks,0),stage.marks,guide.id+' '+stage.name);
+      }
+    }
+    const episode=getPatternEpisode(guide.id);
+    assert.equal(episode.questions.length,25,guide.id);
+    assert.equal(new Set(episode.questions.map(q=>q.prompt)).size,25,guide.id);
+    for (const [index,q] of episode.questions.entries()) {
+      assert.equal(q.id,guide.id+'-q'+(index+1));
+      assert.equal(new Set(q.options).size,4,q.id);
+      assert(q.options[q.answer] && q.explanation);
+      assert.deepEqual(q.source,{title:guide.cycle,url:guide.url,locator:guide.locator});
+    }
+    assert.deepEqual(getPatternQuestion(guide.id+'-q25'),episode.questions[24]);
+    assert.equal(getPatternQuestion(guide.id+'-q26'),null);
+  }
+  assert.equal(getPatternEpisode('pattern-missing'),null);
+});
+
+test('AEE, Civil Services and CPO guides distinguish different paper weights and routes',()=>{
+  const paperMarks = id => getPatternEpisode('pattern-'+id).guide.stages.map(stage=>stage.marks);
+  assert.deepEqual(paperMarks('appsc-aee'),[150,150,150,100]);
+  assert.deepEqual(paperMarks('tgpsc-aee'),[150,300]);
+  assert.deepEqual(paperMarks('upsc-cse'),[400,1750,275]);
+  assert.deepEqual(paperMarks('upsc-cds'),[300,200,null]);
+  assert.deepEqual(paperMarks('ssc-cpo'),[100,null,320,null]);
+});
 
 test('all 500 seasons resolve to 10 valid episodes and two full untimed quizzes',()=>{
   const ids=new Set();
