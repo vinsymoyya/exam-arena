@@ -11,6 +11,14 @@ import { createApp, digest } from '../server/app.js';
 const port = Number(process.env.PORT ?? 4173);
 const host = process.env.ARENA_BIND ?? '127.0.0.1';
 const localProfiles = host === '127.0.0.1' && !process.env.ARENA_ORIGIN;
+let googleClient = process.env.ARENA_GOOGLE_CLIENT_ID;
+if (!googleClient && localProfiles && port === 4173) {
+  try { googleClient = (await readFile('.arena/google-client-id.txt','utf8')).trim(); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+if (googleClient && !/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(googleClient)) {
+  throw new Error('The Google setting must contain a Web client ID.');
+}
 const dir = resolve(process.env.ARENA_DATA_DIR ?? '.arena/local');
 const filename = resolve(dir,'review-key.txt');
 const bucket = new DiskBucket(resolve(dir,'objects'));
@@ -47,7 +55,7 @@ const server = createServer(async (incoming,outgoing) => {
       ...(['GET','HEAD'].includes(incoming.method) ? {} : {body:Readable.toWeb(incoming),duplex:'half'})
     });
     const response = await app.fetch(request,{ BUCKET:bucket,ARENA_REVIEW_DIGEST:credential,
-      ARENA_GOOGLE_CLIENT_ID:process.env.ARENA_GOOGLE_CLIENT_ID,ARENA_SESSION_KEY:sessionKey,ARENA_LOCAL_IDENTITY:localProfiles });
+      ARENA_GOOGLE_CLIENT_ID:googleClient,ARENA_SESSION_KEY:sessionKey,ARENA_LOCAL_IDENTITY:localProfiles });
     const cookies = response.headers.getSetCookie();
     outgoing.writeHead(response.status,{...Object.fromEntries(response.headers),...(cookies.length?{'Set-Cookie':cookies}:{})});
     if (response.body) await pipeline(Readable.fromWeb(response.body),outgoing);

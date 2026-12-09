@@ -16,7 +16,16 @@ The anonymous intake applies a five-per-hour submission limit per network addres
 - OpenAI Sites uses the `BUCKET` R2 binding in `.openai/hosting.json`. If runtime secret management is unavailable, build with `ARENA_SITE_KEY_FILE` pointing to an ignored file holding a random reviewer key. The build embeds its digest and excludes the key itself. Rotate by building with a new key. Protect the local copy and restrict staff access.
 - Set `ARENA_SITE_ENABLE_IDENTITY=1` only when building for OpenAI Sites dispatch. Hosted sign-in uses the platform identity. An ordinary Node server does not trust incoming identity headers.
 - To enable Google login, configure a Google OAuth **Web application** client with the exact browser origin and production audience. Pass the public ID through `ARENA_GOOGLE_CLIENT_ID` for Node or `ARENA_GOOGLE_CLIENT_FILE` for Sites builds. Set a separately generated random value via `ARENA_SESSION_KEY` or `ARENA_SESSION_KEY_FILE`. The Google client secret is unnecessary for the Identity Services ID-token flow. Keep the session key private.
+- The Windows launcher uses `http://127.0.0.1:4173`. When this exact address is registered with Google, an ignored `.arena/google-client-id.txt` file enables Google sign-in with the launcher. Offline profiles remain available on the default loopback server.
 - The public privacy page is available at `/privacy.html`. Google’s identity-only flow requests no Gmail scopes.
+
+## Storage cost
+
+Question templates, curated content, and catalogue indexes are in Git and served as versioned application files. They are about 56 KiB of JavaScript before compression. The browser generates exercises as needed, so playing a round adds zero database reads for questions.
+
+The existing private Cloudflare R2 binding handles account-related records and streaks. Google login derives a pseudonymous account ID from Google's verified subject. The app does not persist the Google email address, password, or raw identity token. Locally, the same service writes to the ignored local data directory.
+
+Cloudflare's published R2 Standard free tier includes 10 GB-month, 1 million Class A operations and 10 million Class B operations a month. R2 Standard has no direct egress charge. Account or hosting plan terms can differ. Signed-in streak reads list the account's stored dates, and list requests count as Class A operations. Track request counts as well as stored bytes. [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing/)
 
 ## Release checks
 

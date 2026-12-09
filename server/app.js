@@ -204,7 +204,8 @@ export function createApp(assets = {}, bundledDigest = '', config = {}) {
     const identityHost = google ? ' https://accounts.google.com/gsi/' : '';
     return new Response(request.method === 'HEAD' ? null : Uint8Array.from(atob(bytes), char => char.charCodeAt(0)),{ headers:{
       'Content-Type':type,'Cache-Control':path === '/' ? 'public, max-age=300' : 'public, max-age=3600',
-      'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin',
+      'X-Content-Type-Options':'nosniff',
+      'Referrer-Policy':google && url.protocol === 'http:' ? 'no-referrer-when-downgrade' : 'strict-origin-when-cross-origin',
       'Permissions-Policy':'camera=(), geolocation=(), microphone=()',
       ...(google ? {'Cross-Origin-Opener-Policy':'same-origin-allow-popups'} : {}),
       'Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self'"+identityHost+"; script-src 'self'"+identityHost+

@@ -26,6 +26,8 @@ node scripts/serve.mjs
 
 The app has no runtime package dependencies. On the local server, open **Sign in → Create local profile** to enable streaks and posts with a username and passphrase. Profiles, streaks, discussions and resource uploads persist under `.arena/local`. The **Resources** editor workspace uses the separate reviewer key whose path the server prints. External references require internet access.
 
+Google sign-in is available when the launcher has a configured Google Web client. It uses an internet connection and saves the streak to the service you signed in to. See [Google setup and storage costs](docs/OPERATIONS.md#storage-cost).
+
 ## Check a change
 
 ```sh
