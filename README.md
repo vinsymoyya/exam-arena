@@ -2,7 +2,7 @@
 
 Exam Arena turns Indian competitive-exam practice into short quiz episodes. Start with a pre-round briefing, play six questions, and learn the reason behind each answer. The Daily Sprint offers five mixed-topic questions that change at midnight India Standard Time. Play it with a 90-second timer or untimed.
 
-**[Codex evidence pack](docs/CODEX-EVIDENCE.md)** · **[Release and operations](docs/OPERATIONS.md)**
+**[Play Exam Arena](https://exam-arena.vinsyoffice.chatgpt.site)** · **[Codex evidence pack](docs/CODEX-EVIDENCE.md)** · **[Release and operations](docs/OPERATIONS.md)**
 
 ## What you can study
 

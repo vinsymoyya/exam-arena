@@ -3,7 +3,7 @@
 **Project** Exam Arena
 **Repository owner** [vinsymoyya](https://github.com/vinsymoyya)
 **Project start** 10 December 2026, India Standard Time
-**Submission artifacts** [public repository](https://github.com/vinsymoyya/exam-arena) · [runnable instructions](../README.md#run-it-locally)
+**Submission artifacts** [live game](https://exam-arena.vinsyoffice.chatgpt.site) · [public repository](https://github.com/vinsymoyya/exam-arena) · [runnable instructions](../README.md#run-it-locally)
 
 ## The eight stages
 
@@ -39,3 +39,4 @@ The app launch covers six exam families with a starter bank of 48 English-langua
 - Node.js 24.22.3 passed 12 tests for catalogue integrity, answer calculations, timing, scoring, persistence, API validation, concurrent intake and editorial review.
 - Chromium passed three browser tests covering desktop and 320–360px layouts, keyboard play, search, sprint expiry, replay, uploads, downloads and editorial decisions.
 - The initial browser run exposed unreliable labels on the subject and decision menus. Explicit label associations corrected the issue, and the next run passed the upload and reviewer flow.
+- The public deployment served the home page without a login. The live API accepted an anonymous synthetic text attachment, refused anonymous review access, served the attachment to an authenticated reviewer and persisted a decision. [Live game](https://exam-arena.vinsyoffice.chatgpt.site)
