@@ -192,3 +192,18 @@ dialog h2{margin:0}
 @media(max-width:360px){.header-actions{gap:5px}.account-link{padding:5px 6px}.header-row .brand{font-size:22px}.header-row nav{gap:9px;justify-content:start}}
 .short-label{display:none}
 @media(max-width:460px){.wide-label{display:none}.short-label{display:inline}.header-row nav{gap:4px;justify-content:space-between}.header-row nav a{font-size:11px}}
+
+.pattern-brief{margin:0 0 24px}
+.pattern-brief .heading{font-size:clamp(30px,5vw,44px)}
+.pattern-stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;list-style:none;margin:0;padding:0}
+.pattern-stage{padding:clamp(14px,3vw,22px)}
+.pattern-stage h3{font-size:1.12rem;margin:0 0 12px}
+.pattern-stage p{font-size:.9rem;color:var(--muted);margin:12px 0 0}
+.pattern-metrics{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0}
+.pattern-metrics dt{color:var(--muted);font-size:.76rem}
+.pattern-metrics dd{color:var(--lime);font-weight:800;margin:0}
+.pattern-parts{display:grid;gap:6px;padding-top:12px;margin:12px 0 0;border-top:1px solid var(--line);font-size:.85rem}
+.pattern-parts div{display:grid;grid-template-columns:1fr auto;gap:10px}
+.pattern-parts dd{margin:0;text-align:right}
+.pattern-notes{padding-inline-start:20px;color:var(--muted);font-size:.93rem}
+.pattern-notes li+li{margin-top:6px}

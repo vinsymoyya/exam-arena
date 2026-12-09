@@ -3,15 +3,17 @@ import { cleanProgress, filterEpisodes, indiaDay, newProgress, orderedQuestions,
 import { resourcePage, supportEvent, staffPage, staffEvent, bindStaff } from './resources.js';
 import { EPISODE_COUNT, EPISODE_SIZE, getSeason, getRound, findQuestion, sprintForDay, tracks } from './seasons.js';
 import { getPaperRound } from './papers.js';
-import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults } from './catalog.js';
-import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.1.1';
+import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults, patternDirectory, patternBrief } from './catalog.js?v=1.2.0';
+import { getPatternEpisode, getPatternQuestion } from './exam-patterns.js?v=1.2.0';
+import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.2.0';
 import { frequencyView } from './frequency.js';
 
 const main = document.querySelector('main');
 const STORAGE = 'exam-arena-progress-v1';
 const DRAFT = 'exam-arena-round-v1';
-const playable = id => getRound(id) ?? getPaperRound(id);
+const playable = id => getRound(id) ?? getPaperRound(id) ?? getPatternEpisode(id);
 const questionById = id => {
+  if (id.startsWith('pattern-')) return getPatternQuestion(id);
   const paper = /^(paper-[1-9]\d?)-q([1-9]\d?)$/.exec(id);
   return paper ? getPaperRound(paper[1])?.questions[Number(paper[2])-1] : findQuestion(id);
 };
@@ -104,7 +106,7 @@ function home() {
     <div class="score-strip" aria-label="Your arena stats">
       <div class="score-cell"><span class="score-icon" aria-hidden="true">ϟ</span><div><strong>${progress.xp} XP</strong><small>earned</small></div></div>
       <div class="score-cell"><span class="score-icon" aria-hidden="true">◇</span><div><strong>${d} day${d === 1 ? '' : 's'}</strong><small>streak</small></div></div>
-      <div class="score-cell"><span class="score-icon" aria-hidden="true">◎</span><div><strong>${Object.keys(progress.best).filter(id=>!/-u\d+$/.test(id) && !id.startsWith('paper-')).length}/${EPISODE_COUNT.toLocaleString('en-IN')}</strong><small>episodes played</small></div></div>
+      <div class="score-cell"><span class="score-icon" aria-hidden="true">◎</span><div><strong>${Object.keys(progress.best).filter(id=>!/-u\d+$/.test(id) && !/^(paper|pattern)-/.test(id)).length}/${EPISODE_COUNT.toLocaleString('en-IN')}</strong><small>episodes played</small></div></div>
       <a href="#daily" class="score-cell share">${progress.sprints.includes(today) ? 'Replay today’s sprint' : 'Play today’s sprint'} &nbsp; ↗</a>
     </div>${seasonShortcut()}${library(true)}`;
 }
@@ -127,10 +129,11 @@ function brief(mode, episode) {
   const title = episode?.title ?? (daily ? 'Daily Sprint' : 'Replay Round');
   const description = episode?.brief ?? (daily ? 'Five mixed-topic questions. Compare your score with a friend using the same set, refreshed at midnight India Standard Time.' : 'Try up to ten missed questions. Correct answers clear those questions from your replay queue.');
   return `<div class="page-narrow">${heading(title, description, episode ? episode.subject + ' · ' + episode.difficulty : 'LIVE PLAY')}
+    ${episode?.guide ? patternBrief(episode.guide) : ''}
     <section class="panel brief"><h2>Before the whistle</h2><p>${episode ? episode.questions.length + ' questions. Get a worked explanation after each answer.' : daily ? 'You have 90 seconds to finish five questions. See explanations at the finish.' : 'Take your time and see the reasoning after each answer.'}</p>
     ${episode ? `<blockquote>${episode.cue}</blockquote>` : ''}
     <div class="button-row">${action(daily ? 'start-timed' : 'start', daily ? 'Start 90-second sprint →' : episode?.isMock ? 'Start untimed quiz →' : 'Start round →')}
-    ${daily ? '<a class="button secondary" href="#season/1">Find 35-question untimed quizzes</a>' : '<a class="button secondary" href="#episodes">More episodes</a>'}
+    ${daily ? '<a class="button secondary" href="#season/1">Find 35-question untimed quizzes</a>' : episode?.guide ? '<a class="button secondary" href="#patterns">More exam patterns</a>' : '<a class="button secondary" href="#episodes">More episodes</a>'}
     ${episode?.source ? '<a class="button secondary" target="_blank" rel="noopener noreferrer" href="'+episode.source+'">Official paper ↗</a>' : ''}</div></section></div>`;
 }
 function quiz() {
@@ -186,7 +189,7 @@ function render() {
     seasonPageNumber = 1;
     lastRoute = current;
   }
-  const active = /^(play\/|season\/|seasons|episodes)/.test(current) ? 'seasons' : current.split('/')[0];
+  const active = current.startsWith('play/pattern-') ? 'patterns' : /^(play\/|season\/|seasons|episodes)/.test(current) ? 'seasons' : current.split('/')[0];
   document.querySelectorAll('.site-header nav a').forEach(a => {
     if (a.hash === '#' + active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -200,6 +203,10 @@ function render() {
   }
   else if (/^season\/\d+$/.test(current) && getSeason(Number(current.slice(7)))) {
     main.innerHTML = seasonPage(getSeason(Number(current.slice(7))),episodeCard);
+  }
+  else if (current === 'patterns' || current.startsWith('patterns/')) {
+    main.innerHTML = patternDirectory(seasonTrack);
+    main.querySelector('#pattern-track').value = seasonTrack;
   }
   else if (current === 'papers') main.innerHTML = paperVault(frequencyView());
   else if (current === 'account') {
@@ -352,6 +359,7 @@ main.addEventListener('input', event => {
 });
 main.addEventListener('change', event => {
   if (event.target.id === 'season-track') { seasonTrack = event.target.value; seasonPageNumber = 1; updateSeasonCards(); }
+  if (event.target.id === 'pattern-track') location.hash = event.target.value === 'all' ? 'patterns' : 'patterns/'+event.target.value;
 });
 main.addEventListener('submit', event => {
   if (event.target.id === 'resource-form') supportEvent(event);
