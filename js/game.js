@@ -34,17 +34,24 @@ export function newProgress() {
 }
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
 const dayList = values => Array.isArray(values) ? [...new Set(values.filter(day => typeof day === 'string' && digits.test(day) && Number.isFinite(Date.parse(day))))].sort().slice(-366) : [];
-export function cleanProgress(value, episodes) {
+export function cleanProgress(value, catalogue) {
   const clean = newProgress();
   if (!value || typeof value !== 'object') return clean;
   for (const key of ['xp','attempts','answered','correct']) clean[key] = nonnegative(value[key]);
   clean.correct = Math.min(clean.correct, clean.answered);
-  for (const episode of episodes) {
-    const score = value.best?.[episode.id];
-    if (Number.isInteger(score) && score >= 0 && score <= episode.questions.length) clean.best[episode.id] = score;
+  const getSize = Array.isArray(catalogue)
+    ? id => catalogue.find(e => e.id === id)?.questions.length : catalogue.size;
+  const hasQuestion = Array.isArray(catalogue)
+    ? id => catalogue.some(e => e.questions.some(q => q.id === id)) : catalogue.hasQuestion;
+  if (value.best && typeof value.best === 'object') {
+    for (const [id,score] of Object.entries(value.best).slice(0,6050)) {
+      const size = getSize(id);
+      if (size && Number.isInteger(score) && score >= 0 && score <= size) clean.best[id] = score;
+    }
   }
-  const ids = new Set(episodes.flatMap(e => e.questions.map(q => q.id)));
-  if (Array.isArray(value.misses)) clean.misses = [...new Set(value.misses.filter(id => ids.has(id)))];
+  if (Array.isArray(value.misses)) {
+    clean.misses = [...new Set(value.misses.slice(-2000).filter(id => typeof id==='string' && hasQuestion(id)))];
+  }
   clean.days = dayList(value.days);
   clean.sprints = dayList(value.sprints);
   return clean;
@@ -72,7 +79,7 @@ export function summarize(questions, answers, previous, { mode, episodeId, day }
   const best = { ...previous.best };
   if (mode === 'episode') best[episodeId] = Math.max(best[episodeId] ?? 0, correct);
   const progress = { xp: previous.xp + xp, attempts: previous.attempts + 1, answered: previous.answered + attempted,
-    correct: previous.correct + correct, best, misses: [...misses],
+    correct: previous.correct + correct, best, misses: [...misses].slice(-2000),
     days: attempted ? dayList([...previous.days,day]) : previous.days,
     sprints: mode === 'sprint' && attempted ? dayList([...previous.sprints,day]) : previous.sprints };
   return { correct, attempted, xp, progress };

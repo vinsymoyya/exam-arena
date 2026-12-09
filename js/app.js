@@ -1,10 +1,21 @@
 import { episodes, exams, officialSources } from './content.js';
-import { cleanProgress, dailyQuestions, filterEpisodes, indiaDay, newProgress, orderedQuestions, remaining, streak, summarize } from './game.js';
+import { cleanProgress, filterEpisodes, indiaDay, newProgress, orderedQuestions, remaining, streak, summarize } from './game.js?v=1.1.0';
 import { resourcePage, supportEvent, staffPage, staffEvent, bindStaff } from './resources.js';
+import { EPISODE_COUNT, EPISODE_SIZE, getSeason, getRound, findQuestion, sprintForDay, tracks } from './seasons.js';
+import { getPaperRound } from './papers.js';
+import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults } from './catalog.js';
+import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak } from './community.js';
+import { frequencyView } from './frequency.js';
 
 const main = document.querySelector('main');
 const STORAGE = 'exam-arena-progress-v1';
-const allQuestions = episodes.flatMap(e => e.questions);
+const DRAFT = 'exam-arena-round-v1';
+const playable = id => getRound(id) ?? getPaperRound(id);
+const questionById = id => {
+  const paper = /^(paper-[1-9]\d?)-q([1-9]\d?)$/.exec(id);
+  return paper ? getPaperRound(paper[1])?.questions[Number(paper[2])-1] : findQuestion(id);
+};
+const catalogue = { size:id=>playable(id)?.size,hasQuestion:id=>Boolean(questionById(id)) };
 const examOptions = ['All exams', ...exams];
 let run = null;
 let interval = null;
@@ -13,9 +24,34 @@ let term = '';
 let progress = readProgress();
 let storageProblem = false;
 let lastRoute = '';
+let seasonTrack = 'all';
+let seasonTerm = '';
+let seasonPageNumber = 1;
+let syncDays = [];
+
+function restoreDraft(current) {
+  if (!/^(play\/|daily$|replay$)/.test(current)) return null;
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(DRAFT));
+    if (draft?.route !== current || !Array.isArray(draft.ids) || !draft.ids.length || draft.ids.length>35 ||
+        !Number.isInteger(draft.index) || draft.index<0 || draft.index>=draft.ids.length ||
+        typeof draft.seed !== 'string' || !Array.isArray(draft.answers) ||
+        !['episode','sprint','replay'].includes(draft.mode)) return null;
+    const original = draft.ids.map(questionById);
+    if (original.some(q=>!q)) return null;
+    return {...draft,questions:orderedQuestions(original,draft.seed),result:null,timedOut:false};
+  } catch { return null; }
+}
+function saveDraft() {
+  try {
+    if (!run || run.result) { sessionStorage.removeItem(DRAFT); return; }
+    const {questions,result,timedOut,...draft} = run;
+    sessionStorage.setItem(DRAFT,JSON.stringify({...draft,route:route(),ids:questions.map(q=>q.id)}));
+  } catch { /* The active tab can continue even if session storage is blocked. */ }
+}
 
 function readProgress() {
-  try { return cleanProgress(JSON.parse(localStorage.getItem(STORAGE)), episodes); }
+  try { return cleanProgress(JSON.parse(localStorage.getItem(STORAGE)), catalogue); }
   catch { return newProgress(); }
 }
 function storeProgress(value) {
@@ -32,12 +68,13 @@ function focusTo(selector) {
   main.querySelector(selector)?.focus({ preventScroll: true });
 }
 function episodeCard(e) {
-  const n = episodes.indexOf(e) + 1;
+  const n = e.number ?? episodes.indexOf(e) + 1;
   const best = progress.best[e.id];
+  const count = e.size ?? EPISODE_SIZE;
   return `<a class="episode-card art-${e.art} tone-${e.colour}" href="#play/${e.id}">
     <span class="cover-art" aria-hidden="true"></span><span class="card-index">EP. ${String(n).padStart(2,'0')}</span>
     <span class="card-detail"><span class="card-subject">${e.subject}</span><h3>${e.title}</h3>
-    <small>${e.questions.length} questions · ~${e.minutes} min${best === undefined ? '' : ' · Best ' + best + '/' + e.questions.length}</small></span>
+    <small>${count} questions · ~${e.size ? e.minutes : 20} min${best === undefined ? '' : ' · Best ' + best + '/' + count}</small></span>
     <span class="card-play" aria-hidden="true">↗</span></a>`;
 }
 function cardResults() {
@@ -48,7 +85,7 @@ function library(isHome) {
   return `<section class="section" id="episodes-section" aria-labelledby="catalog-heading">
     <div class="section-bar"><div><p class="eyebrow"><span class="signal"></span> The episode library</p>
     <h${isHome ? '2' : '1'} class="heading" id="catalog-heading">Pick your episode</h${isHome ? '2' : '1'}></div>
-    ${isHome ? '<a class="text-link" href="#episodes">Explore all ↗</a>' : ''}</div>
+    <a class="text-link" href="#seasons">All seasons ↗</a></div>
     <div class="filters" role="group" aria-label="Filter episodes by exam">${examOptions.map(name => `<button class="filter" data-exam="${name}" aria-pressed="${exam === name}">${name}</button>`).join('')}</div>
     ${isHome ? '' : '<input class="search-box" id="episode-search" type="search" aria-label="Search episodes" placeholder="Search topics or episodes">'}
     <div class="episode-grid" id="catalog-results">${cardResults()}</div>
@@ -57,7 +94,7 @@ function library(isHome) {
 }
 function home() {
   const today = indiaDay();
-  const d = streak(progress.days, today);
+  const d = streak([...progress.days,...syncDays], today);
   return `<section class="hero" aria-labelledby="hero-title"><div class="hero-content">
     <p class="eyebrow"><span class="signal"></span> The competitive exam playground</p>
     <h1 id="hero-title">Train like a<br><em>contender.</em></h1>
@@ -67,19 +104,21 @@ function home() {
     <div class="score-strip" aria-label="Your arena stats">
       <div class="score-cell"><span class="score-icon" aria-hidden="true">ϟ</span><div><strong>${progress.xp} XP</strong><small>earned</small></div></div>
       <div class="score-cell"><span class="score-icon" aria-hidden="true">◇</span><div><strong>${d} day${d === 1 ? '' : 's'}</strong><small>streak</small></div></div>
-      <div class="score-cell"><span class="score-icon" aria-hidden="true">◎</span><div><strong>${Object.keys(progress.best).length}/${episodes.length}</strong><small>episodes played</small></div></div>
+      <div class="score-cell"><span class="score-icon" aria-hidden="true">◎</span><div><strong>${Object.keys(progress.best).filter(id=>!/-u\d+$/.test(id) && !id.startsWith('paper-')).length}/${EPISODE_COUNT.toLocaleString('en-IN')}</strong><small>episodes played</small></div></div>
       <a href="#daily" class="score-cell share">${progress.sprints.includes(today) ? 'Replay today’s sprint' : 'Play today’s sprint'} &nbsp; ↗</a>
-    </div>${library(true)}`;
+    </div>${seasonShortcut()}${library(true)}`;
 }
 function stats() {
   const accuracy = progress.answered ? Math.round(100 * progress.correct / progress.answered) + '%' : '—';
-  return `<div class="page-narrow">${heading('Your scoreboard','See your personal bests and practise the questions you missed. Progress is saved in this browser.','MY STATS')}
+  const savedIds = Object.keys(progress.best);
+  const recent = (savedIds.length ? savedIds.slice(-20).reverse() : episodes.map(e=>e.id)).map(playable).filter(Boolean);
+  return `<div class="page-narrow">${heading('Your scoreboard','See your personal bests and practise the questions you missed. Scores and the replay queue stay in this browser.','MY STATS')}
     <div class="stats-grid"><div class="panel"><strong class="stat-big">${progress.xp}</strong>XP earned</div>
-    <div class="panel"><strong class="stat-big">${streak(progress.days, indiaDay())}</strong>Day streak</div>
+    <div class="panel"><strong class="stat-big">${streak([...progress.days,...syncDays], indiaDay())}</strong>Day streak <a class="text-link" href="#account">${authState.user?'Synced':'Sync →'}</a></div>
     <div class="panel"><strong class="stat-big">${accuracy}</strong>Accuracy</div></div>
     <section class="panel"><h2>Replay missed questions</h2><p>${progress.misses.length ? progress.misses.length + ' in your queue. Answer one correctly to clear it.' : 'Your queue is clear. Missed or skipped answers appear here after an episode.'}</p>
     <a class="button ${progress.misses.length ? 'primary' : 'secondary'}" href="${progress.misses.length ? '#replay' : '#episodes'}">${progress.misses.length ? 'Start a replay →' : 'Browse episodes →'}</a></section>
-    <section class="section"><h2>Personal bests</h2><ul class="progress-list">${episodes.map(e => `<li><a href="#play/${e.id}"><span>${e.title}</span><strong>${e.id in progress.best ? progress.best[e.id] + '/' + e.questions.length : 'Play →'}</strong></a></li>`).join('')}</ul></section>
+    <section class="section"><h2>Personal bests</h2><ul class="progress-list">${recent.map(e => `<li><a href="#play/${e.id}"><span>${e.title}${e.season ? ' · Season '+e.season : ''}</span><strong>${e.id in progress.best ? progress.best[e.id] + '/' + e.size : 'Play →'}</strong></a></li>`).join('')}</ul></section>
     <details class="section"><summary>Device data</summary><p>Clear your XP, streak, best scores and replay queue from this browser.</p>${action('reset','Reset local progress','clear-button')}</details></div>`;
 }
 function brief(mode, episode) {
@@ -88,10 +127,11 @@ function brief(mode, episode) {
   const title = episode?.title ?? (daily ? 'Daily Sprint' : 'Replay Round');
   const description = episode?.brief ?? (daily ? 'Five mixed-topic questions. Compare your score with a friend using the same set, refreshed at midnight India Standard Time.' : 'Try up to ten missed questions. Correct answers clear those questions from your replay queue.');
   return `<div class="page-narrow">${heading(title, description, episode ? episode.subject + ' · ' + episode.difficulty : 'LIVE PLAY')}
-    <section class="panel brief"><h2>Before the whistle</h2><p>${episode ? episode.questions.length + ' questions, no timer. Get a worked explanation after each answer.' : daily ? 'Choose a 90-second sprint or an untimed run. See explanations at the finish.' : 'Take your time and see the reasoning after each answer.'}</p>
+    <section class="panel brief"><h2>Before the whistle</h2><p>${episode ? episode.questions.length + ' questions. Get a worked explanation after each answer.' : daily ? 'You have 90 seconds to finish five questions. See explanations at the finish.' : 'Take your time and see the reasoning after each answer.'}</p>
     ${episode ? `<blockquote>${episode.cue}</blockquote>` : ''}
-    <div class="button-row">${action(daily ? 'start-timed' : 'start', daily ? 'Start 90-second sprint →' : 'Start round →')}
-    ${daily ? action('start', 'Play untimed', 'secondary') : '<a class="button secondary" href="#episodes">More episodes</a>'}</div></section></div>`;
+    <div class="button-row">${action(daily ? 'start-timed' : 'start', daily ? 'Start 90-second sprint →' : episode?.isMock ? 'Start untimed quiz →' : 'Start round →')}
+    ${daily ? '<a class="button secondary" href="#season/1">Find 35-question untimed quizzes</a>' : '<a class="button secondary" href="#episodes">More episodes</a>'}
+    ${episode?.source ? '<a class="button secondary" target="_blank" rel="noopener noreferrer" href="'+episode.source+'">Official paper ↗</a>' : ''}</div></section></div>`;
 }
 function quiz() {
   const q = run.questions[run.index];
@@ -101,7 +141,7 @@ function quiz() {
   return `<div class="page-narrow">
     <div class="run-head"><h1 class="heading">${run.title}</h1>${action('exit','Exit round','clear-button')}</div>
     <div class="quiz-label"><span>Question ${run.index + 1} of ${run.questions.length}</span>
-    ${elapsed ? `<span class="timer" id="timer" role="timer" aria-label="Seconds remaining">${remaining(run.deadline)}s</span>` : '<span>Untimed</span>'}</div>
+    ${elapsed ? `<span class="timer" id="timer" role="timer" aria-label="Seconds remaining">${remaining(run.deadline)}s</span>` : '<span>'+ (run.isMock ? 'Untimed quiz' : 'Guided practice') +'</span>'}</div>
     <div class="quiz-progress" aria-hidden="true">${run.questions.map((_,i) => `<span class="${i < run.index ? 'done' : i === run.index ? 'active' : ''}"></span>`).join('')}</div>
     <section class="panel question-panel"><h2 id="question" tabindex="-1">${q.prompt}</h2>
     <div class="answers" role="group" aria-labelledby="question">${q.options.map((option, i) => {
@@ -136,23 +176,42 @@ function render() {
   if (current !== lastRoute) {
     clearInterval(interval);
     interval = null;
-    run = null;
+    run = restoreDraft(current);
+    if (run?.deadline != null) interval = setInterval(tick,200);
     exam = examOptions[0];
     term = '';
+    const candidate = current.split('/')[1];
+    seasonTrack = tracks.some(track=>track.id===candidate) ? candidate : 'all';
+    seasonTerm = '';
+    seasonPageNumber = 1;
     lastRoute = current;
   }
-  const active = current.startsWith('play/') ? 'episodes' : current;
-  document.querySelectorAll('nav a').forEach(a => {
+  const active = /^(play\/|season\/|seasons|episodes)/.test(current) ? 'seasons' : current.split('/')[0];
+  document.querySelectorAll('.site-header nav a').forEach(a => {
     if (a.hash === '#' + active) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   if (current === 'home') main.innerHTML = home();
   else if (current === 'episodes') main.innerHTML = library(false);
+  else if (current === 'seasons' || current.startsWith('seasons/')) {
+    main.innerHTML = seasonDirectory(seasonTrack);
+    main.querySelector('#season-track').value = seasonTrack;
+    updateSeasonCards();
+  }
+  else if (/^season\/\d+$/.test(current) && getSeason(Number(current.slice(7)))) {
+    main.innerHTML = seasonPage(getSeason(Number(current.slice(7))),episodeCard);
+  }
+  else if (current === 'papers') main.innerHTML = paperVault(frequencyView());
+  else if (current === 'account') { main.innerHTML = accountPage(syncDays); }
+  else if (current === 'community' || current.startsWith('community/')) {
+    const [,channel,thread] = current.split('/');
+    main.innerHTML = communityPage(channel,thread);
+  }
   else if (current === 'progress') main.innerHTML = stats();
   else if (current === 'resources') main.innerHTML = resourcePage(officialSources);
   else if (current === 'staff') main.innerHTML = staffPage();
   else {
-    const episode = episodes.find(e => current === 'play/' + e.id);
+    const episode = current.startsWith('play/') ? playable(current.slice(5)) : null;
     if (episode || current === 'daily' || current === 'replay') {
       if (run?.result) main.innerHTML = results();
       else if (run) main.innerHTML = quiz();
@@ -164,15 +223,16 @@ function render() {
 }
 function start(timed) {
   const current = route();
-  const episode = episodes.find(e => current === 'play/' + e.id);
+  const episode = current.startsWith('play/') ? playable(current.slice(5)) : null;
   const mode = episode ? 'episode' : current === 'daily' ? 'sprint' : 'replay';
   const day = indiaDay();
-  const questions = episode?.questions ?? (mode === 'sprint' ? dailyQuestions(episodes, day) : allQuestions.filter(q => progress.misses.includes(q.id)).slice(0, 10));
+  const questions = episode?.questions ?? (mode === 'sprint' ? sprintForDay(day) : progress.misses.slice(0,10).map(questionById).filter(Boolean));
   if (!questions.length) { render(); return; }
   const seed = mode === 'sprint' ? day : String(Date.now());
-  run = { mode, episodeId: episode?.id, title: episode?.title ?? (mode === 'sprint' ? 'Daily Sprint' : 'Replay Round'), day,
+  run = { mode, episodeId: episode?.id, isMock:episode?.isMock, title: episode?.title ?? (mode === 'sprint' ? 'Daily Sprint' : 'Replay Round'), day,
     questions: orderedQuestions(questions, seed), index: 0, answers: [], selected: null, checked: false,
-    deadline: timed ? Date.now() + 90_000 : null, result: null, timedOut: false };
+    seed,deadline: timed ? Date.now() + 90_000 : null, result: null, timedOut: false };
+  saveDraft();
   if (timed) interval = setInterval(tick, 200);
   render();
   focusTo('#question');
@@ -190,6 +250,7 @@ function tick() {
 function choose(index) {
   if (!run || run.result || run.checked || index < 0 || index > 3) return;
   run.selected = index;
+  saveDraft();
   main.querySelectorAll('[data-choice]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.choice) === index)));
   main.querySelector('[data-action=check]').disabled = false;
 }
@@ -200,6 +261,7 @@ function submitAnswer(skip) {
   run.answers[run.index] = skip ? null : run.selected;
   if (run.mode === 'sprint') { next(); return; }
   run.checked = true;
+  saveDraft();
   render();
   focusTo('#feedback');
 }
@@ -209,6 +271,7 @@ function next() {
   run.index++;
   run.selected = null;
   run.checked = false;
+  saveDraft();
   render();
   focusTo('#question');
 }
@@ -219,7 +282,9 @@ function finish(timedOut) {
   run.timedOut = timedOut;
   const current = storageProblem ? progress : readProgress();
   run.result = summarize(run.questions, run.answers, current, run);
+  saveDraft();
   storeProgress(run.result.progress);
+  if (run.result.attempted) recordStreak(run.day).then(days=>{ if (days) syncDays = days; }).catch(()=>{});
   window.scrollTo(0, 0);
   render();
   main.focus({ preventScroll: true });
@@ -253,6 +318,19 @@ function updateCatalog() {
   main.querySelector('#catalog-results').innerHTML = cardResults();
   main.querySelector('#filter-status').textContent = filterEpisodes(episodes, exam, term).length + ' episodes found';
 }
+function updateSeasonCards() {
+  main.querySelector('#season-cards').innerHTML = seasonResults(seasonTrack,seasonTerm,seasonPageNumber);
+}
+function updateSession(data) {
+  syncDays = data?.days ?? [];
+  const current = route();
+  if (['home','progress','account'].includes(current) || current.startsWith('community')) render();
+  document.querySelector('#account-link').textContent = authState.user ? 'Account' : 'Sign in';
+  const today = indiaDay();
+  if (authState.user && progress.days.includes(today) && !syncDays.includes(today)) {
+    recordStreak(today).then(days=>{ if (days) updateSession({days}); }).catch(()=>{});
+  }
+}
 window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
@@ -266,6 +344,11 @@ window.addEventListener('storage', event => {
 });
 main.addEventListener('input', event => {
   if (event.target.id === 'episode-search') { term = event.target.value; updateCatalog(); }
+  if (event.target.id === 'season-search') { seasonTerm = event.target.value; seasonPageNumber = 1; updateSeasonCards(); }
+  if (event.target.id === 'paper-search') main.querySelector('#paper-results').innerHTML = paperResults(event.target.value);
+});
+main.addEventListener('change', event => {
+  if (event.target.id === 'season-track') { seasonTrack = event.target.value; seasonPageNumber = 1; updateSeasonCards(); }
 });
 main.addEventListener('submit', event => {
   if (event.target.id === 'resource-form') supportEvent(event);
@@ -283,6 +366,12 @@ main.addEventListener('keydown', event => {
 main.addEventListener('click', event => {
   const button = event.target.closest('button');
   if (!button) return;
+  if (button.dataset.seasonPage) {
+    seasonPageNumber = Number(button.dataset.seasonPage);
+    updateSeasonCards();
+    main.querySelector('#season-cards').scrollIntoView({block:'start'});
+    main.querySelector('.catalog-card')?.focus({preventScroll:true});
+  }
   if (button.dataset.exam) {
     exam = button.dataset.exam;
     main.querySelectorAll('[data-exam]').forEach(b => b.setAttribute('aria-pressed', String(b === button)));
@@ -295,13 +384,17 @@ main.addEventListener('click', event => {
     case 'check': submitAnswer(false); break;
     case 'skip': submitAnswer(true); break;
     case 'next': next(); break;
-    case 'again': run = null; render(); focusTo('button'); break;
+    case 'again': run = null; saveDraft(); render(); focusTo('button'); break;
     case 'share': shareScore(); break;
-    case 'exit': confirmAction('Leave this round?', 'Leave round', () => { location.hash = '#episodes'; }); break;
+    case 'exit': confirmAction('Leave this round?', 'Leave round', () => {
+      run = null; saveDraft(); location.hash = '#episodes';
+    }); break;
     case 'reset': confirmAction('Clear your device progress?', 'Clear progress', () => {
       storeProgress(newProgress()); render(); main.focus({ preventScroll:true });
     }); break;
   }
 });
 bindStaff(main);
+bindSocial(main,updateSession);
 render();
+refreshSession().then(updateSession).catch(()=>{});
