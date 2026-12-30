@@ -5,7 +5,7 @@ import { EPISODE_COUNT, EPISODE_SIZE, getSeason, getRound, findQuestion, sprintF
 import { getPaperRound } from './papers.js';
 import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults, patternDirectory, patternBrief } from './catalog.js?v=1.2.0';
 import { getPatternEpisode, getPatternQuestion } from './exam-patterns.js?v=1.2.0';
-import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.3.0';
+import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.3.1';
 import { frequencyView } from './frequency.js';
 import { raceSetup, raceBoard, positionRunners, raceFinish, trophyCase, cupFor } from './race.js?v=1.3.0';
 

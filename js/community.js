@@ -83,7 +83,8 @@ export async function mountGoogleSignIn(main,onSession) {
     const [settings,google] = await Promise.all([api('account/nonce',post()),googleService()]);
     if (!target.isConnected) return;
     google.initialize({
-      client_id:settings.client,nonce:settings.nonce,use_fedcm_for_button:true,
+      // Some embedded browsers expose FedCM but cannot finish a credential request.
+      client_id:settings.client,nonce:settings.nonce,ux_mode:'popup',use_fedcm_for_button:false,
       callback:async ({credential})=>{
         if (!target.isConnected) return;
         status.textContent = 'Signing in…';
