@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cupFor, raceState } from '../public/js/race.js';
 import { episodes, exams, officialSources } from '../public/js/content.js';
 import { cleanProgress, dailyQuestions, filterEpisodes, indiaDay, newProgress, orderedQuestions, remaining, streak, summarize } from '../public/js/game.js';
 
@@ -76,6 +77,17 @@ test('streak handles the day boundary and clock rounds remaining seconds up', ()
   assert.equal(remaining(5000,4999),1);
   assert.equal(remaining(5000,5000),0);
   assert.equal(remaining(5000,9000),0);
+});
+test('race targets round up, misses break combos and cups include ties',()=>{
+  const questions=Array.from({length:5},()=>({answer:1}));
+  const result=raceState({questions,answers:[1,1,null,1,1],goal:80});
+  assert.deepEqual(result,{correct:4,combo:2,longest:2,target:4,total:5,cup:'Silver'});
+  assert.equal(raceState({questions:questions.slice(1),answers:[1],goal:60}).target,3);
+  assert.equal(raceState({questions,answers:[1,0],goal:100}).combo,0);
+  assert.equal(cupFor(14,25),null);
+  assert.equal(cupFor(15,25),'Bronze');
+  assert.equal(cupFor(28,35),'Silver');
+  assert.equal(cupFor(35,35),'Gold');
 });
 test('stored progress is checked and exam filters intersect with search', () => {
   assert.deepEqual(cleanProgress(null,episodes),newProgress());

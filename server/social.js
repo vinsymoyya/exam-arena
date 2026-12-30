@@ -77,6 +77,7 @@ export function createSocial(config, { json, readBody, checkOrigin, digest, ApiE
   }
   async function account(request,settings) {
     const value = getCookie(request,'arena_account');
+    if (value==='guest') return null;
     if (value && settings.key && (settings.google || settings.local)) {
       try {
         const [payload,signature,...more] = value.split('.');
@@ -230,6 +231,7 @@ export function createSocial(config, { json, readBody, checkOrigin, digest, ApiE
     const person = await account(request,settings);
     if (url.pathname==='/api/account/session' && request.method==='GET') {
       return json({ user:person ? { provider:person.provider,alias:accountAlias(person.id) } : null,
+        ...(person ? {syncId:person.id.slice(0,32)} : {}),
         google:Boolean(settings.google && settings.key), hosted:settings.sites,local:settings.local,
         days:person && bucket ? await streakDays(bucket,person) : [] });
     }
@@ -255,6 +257,15 @@ export function createSocial(config, { json, readBody, checkOrigin, digest, ApiE
     if (url.pathname==='/api/account/signout' && request.method==='POST') {
       checkOrigin(request);
       const response = json({ok:true});
+      // Suppress the host's automatic profile while the learner is signed out.
+      response.headers.set('Set-Cookie',settings.sites
+        ? sessionCookie(request,'arena_account','guest',30*24*60*60)
+        : sessionCookie(request,'arena_account','',0));
+      return response;
+    }
+    if (settings.sites && url.pathname==='/api/account/use-site' && request.method==='POST') {
+      checkOrigin(request);
+      const response = json({ok:true});
       response.headers.set('Set-Cookie',sessionCookie(request,'arena_account','',0));
       return response;
     }
@@ -262,6 +273,12 @@ export function createSocial(config, { json, readBody, checkOrigin, digest, ApiE
     if (url.pathname==='/api/account/streak' && request.method==='POST') {
       checkOrigin(request);
       requireAccount(person);
+      if (request.body) {
+        const input = await jsonInput(request,256);
+        if (input?.syncId!=null && input.syncId!==person.id.slice(0,32)) {
+          throw new ApiError(409,'Your account changed. Refresh to check the active profile.');
+        }
+      }
       return json({days:await writeStreak(bucket,person)});
     }
     if (url.pathname.startsWith('/api/community/')) return community(request,url,bucket,person,env);

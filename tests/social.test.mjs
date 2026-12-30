@@ -24,10 +24,10 @@ async function room(t,settings={}) {
     return app.fetch(new Request(origin+'/api/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)}),env);
   };
 }
-async function googleRoom(t) {
+async function googleRoom(t,settings={}) {
   const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
   const key={...await crypto.subtle.exportKey('jwk',pair.publicKey),kid:'key-one',alg:'RS256'};
-  const api=await room(t,{googleClient:client,sessionKey:fakeKey,fetch:async()=>Response.json({keys:[key]})});
+  const api=await room(t,{...settings,googleClient:client,sessionKey:fakeKey,fetch:async()=>Response.json({keys:[key]})});
   const segment=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
   const jwt=async claims=>{
     const input=segment({alg:'RS256',kid:'key-one'})+'.'+segment(claims);
@@ -108,6 +108,32 @@ test('Google exchange verifies RS256, audience, one-time nonce and secure sessio
   assert.equal((await exchange()).status,401);
   assert.equal((await api('account/streak',{method:'POST',cookie:cookie+'a'})).status,401);
   assert.equal((await api('account/streak',{method:'POST',cookie})).status,200);
+});
+
+test('signing out of Google enters guest mode even with a hosted identity and restores the streak on return',async t=>{
+  const {api,googleChallenge}=await googleRoom(t,{sitesIdentity:true});
+  const siteUser='hosted-test-identity';
+  const signIn=async sub=>{
+    const exchange=await googleChallenge({sub});
+    const response=await exchange();
+    return response.headers.getSetCookie()[0].split(';')[0];
+  };
+  const session=async cookie=>(await api('account/session',{cookie,siteUser})).json();
+  const cookie=await signIn('first-player');
+  const original=await session(cookie);
+  assert.equal(original.user.provider,'google');
+  const action={method:'POST',cookie,siteUser,body:{syncId:original.syncId}};
+  const {days}=await (await api('account/streak',action)).json();
+  assert.equal(days.length,1);
+  const signedOut=await api('account/signout',action);
+  const guest=signedOut.headers.getSetCookie()[0].split(';')[0];
+  assert.equal((await session(guest)).user,null);
+  const other=await signIn('other-player');
+  assert.equal((await api('account/streak',{...action,cookie:other})).status,409);
+  assert.deepEqual((await session(other)).days,[]);
+  const returning=await session(await signIn('first-player'));
+  assert.equal(returning.syncId,original.syncId);
+  assert.deepEqual(returning.days,days);
 });
 
 test('three synthetic Google learners keep distinct streaks, aliases and discussion ownership',async t=>{

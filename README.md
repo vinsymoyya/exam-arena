@@ -4,6 +4,10 @@ Exam Arena turns Indian competitive-exam preparation into sports-themed practice
 
 **[Play Exam Arena](https://exam-arena.vinsyoffice.chatgpt.site)** · **[Codex evidence pack](docs/CODEX-EVIDENCE.md)** · **[Release and operations](docs/OPERATIONS.md)**
 
+The [GitHub Pages edition](https://vinsymoyya.github.io/exam-arena/) runs guest practice and saves scores in that browser. For account streaks, sign in on the full app before starting your round. Pages opens the full app for Google login, discussions and uploads.
+
+Pick a race target before a practice round. Correct answers move your runner, and the pacer advances with each question. Bronze takes 60%, silver takes 80%, and gold takes a perfect score. Your best cup per episode or quiz appears in **My Stats**. The Daily Sprint keeps answers hidden until the finish.
+
 ## What you can study
 
 The English-language library spans 20 tracks from entry-level exams to UPSC Civil Services & CSAT. Civil Engineering has dedicated APPSC AEE, TGPSC AEE, state AE, UPSC ESE, GATE, SSC JE, RRB JE, irrigation and municipal tracks. Mechanical, electrical, electronics and computing tracks cover other technical subjects. The 160,000 season slots combine curated concepts with parameterized original practice variants. Check the official notifications for the complete syllabi.

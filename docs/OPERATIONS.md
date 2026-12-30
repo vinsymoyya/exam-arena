@@ -34,6 +34,12 @@ Cloudflare's published R2 Standard free tier includes 10 GB-month, 1 million Cla
 3. Use a synthetic text file for an intake and reviewer check. Remove live test material under the operator's data-retention policy.
 4. To roll back, deploy the previous verified Worker artifact. Review decisions and uploaded objects remain in storage.
 
+## GitHub Pages
+
+After the checks for the current main commit pass, run `git subtree push --prefix public origin gh-pages` from the repository root. Pages builds from the root of that branch. This command publishes tracked learner assets only. Keep the Worker, reviewer settings, uploaded files and local state out of the branch.
+
+Verify [the guest edition](https://vinsymoyya.github.io/exam-arena/) by opening an episode and selecting a cup. Sign-in, discussions and resources transfer to the full service. The two origins have separate browser storage.
+
 ## Operating at larger scale
 
 The launch architecture keeps learner traffic independent of resource uploads. Capacity at one million users has yet to be measured. At public operating scale, record traffic profiles and use provider dashboards to measure cache hit rate, latency, error rate, storage growth and intake limits. Set an object lifecycle or an equivalent operator-managed retention procedure for the `quota/` prefix and an editorial retention period for submissions. Decide the retention period with the team before making an associated public promise. Use a gateway or platform rate limit for distributed abuse and per-editor identity before expanding access beyond a small editorial team.

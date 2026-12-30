@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
+import { indiaDay } from '../public/js/game.js';
 
 const require = createRequire(import.meta.url);
 const playwright = require('playwright');
@@ -61,7 +62,9 @@ for (const name of names) {
     await page.getByRole('searchbox',{name:'Search episodes'}).fill('constitution');
     assert.equal(await page.locator('.episode-card').count(),1);
     await page.getByRole('link',{name:/The Constitution Cup/}).click();
+    await page.getByRole('radio',{name:/Bronze/}).check();
     await page.getByRole('button',{name:'Start round'}).click();
+    await page.getByText('Race to 15 correct',{exact:true}).waitFor();
     await page.keyboard.press('1');
     assert.equal(await page.locator('[data-choice="0"]').getAttribute('aria-pressed'),'true');
     await screenshot(page,'quiz-' + name);
@@ -73,6 +76,7 @@ for (const name of names) {
       await page.getByRole('button',{name:i === 24 ? 'See results' : 'Next question'}).click();
     }
     await page.getByRole('heading',{name:'Round complete'}).waitFor();
+    await page.getByText(/short of your target/).waitFor();
     assert.equal(await page.locator('.review-list details').count(),25);
     await page.getByRole('link',{name:'My stats',exact:true}).last().click();
     await page.reload();
@@ -153,8 +157,10 @@ test('AEE learner navigates a 10-episode season, paper archive and guest-readabl
 
 test('Google sign-in UI recovers from a rejected token, syncs the account and signs out', {timeout:45_000}, async t => {
   const page = await pageFor(t,names[0],{width:320,height:780});
-  let user = null;
+  let user = {alias:'Player Hosted',provider:'site'};
   let exchanges = 0;
+  let saves = 0;
+  let days = [];
   await page.addInitScript(()=>{
     window.google = {accounts:{id:{
       initialize(settings) { this.settings = settings; },
@@ -170,7 +176,12 @@ test('Google sign-in UI recovers from a rejected token, syncs the account and si
     const path=new URL(route.request().url()).pathname;
     switch (path) {
       case '/api/account/session':
-        return route.fulfill({json:{user,days:[],google:true,hosted:false,local:false}});
+        return route.fulfill({json:{user,days:user?.provider==='google'?days:[],syncId:user?.provider,google:true,hosted:true,local:false}});
+      case '/api/account/streak':
+        assert.deepEqual(route.request().postDataJSON(),{syncId:'google'});
+        if (++saves===1) return route.fulfill({status:503,json:{error:'Temporary error'}});
+        days = [indiaDay()];
+        return route.fulfill({json:{days}});
       case '/api/account/nonce':
         return route.fulfill({json:{nonce:'fixture-challenge',client:'test.apps.googleusercontent.com'}});
       case '/api/account/google':
@@ -186,14 +197,27 @@ test('Google sign-in UI recovers from a rejected token, syncs the account and si
     }
   });
   await page.goto(url+'/?fixture=google#account');
+  await page.getByRole('heading',{name:'Switch to Google'}).waitFor();
   await page.getByRole('button',{name:'Continue with Google'}).click();
   await page.getByText('The sign-in expired. Try again.').waitFor();
   await page.getByRole('button',{name:'Retry Google sign-in'}).click();
   await page.getByRole('button',{name:'Continue with Google'}).click();
   await page.getByRole('heading',{name:'Player Synthetic'}).waitFor();
+  await page.getByRole('link',{name:'Daily Sprint',exact:true}).click();
+  await page.getByRole('button',{name:'Start 90-second sprint'}).click();
+  await page.locator('[data-choice="0"]').click();
+  await page.getByRole('button',{name:'Submit answer'}).click();
+  for (let i=0;i<4;i++) await page.getByRole('button',{name:'Skip',exact:true}).click();
+  await page.getByRole('button',{name:'Retry save'}).click();
+  await page.getByText('Today’s streak saved to your account.').waitFor();
+  await page.getByRole('link',{name:'Account',exact:true}).click();
   await page.getByRole('button',{name:'Sign out'}).click();
-  await page.getByRole('button',{name:'Continue with Google'}).waitFor();
-  assert.equal(exchanges,2);
+  await page.getByRole('button',{name:'Continue with Google'}).click();
+  await page.getByText(/1 day synced streak.*Google/).waitFor();
+  await page.reload();
+  await page.getByText(/1 day synced streak.*Google/).waitFor();
+  assert.equal(exchanges,3);
+  assert.equal(saves,2);
 });
 test('offline local profile records an IST streak and posts a topic and reply', {timeout:45_000}, async t => {
   const page = await pageFor(t,names[0],{width:1280,height:900});
@@ -219,6 +243,13 @@ test('offline local profile records an IST streak and posts a topic and reply', 
   await page.getByRole('button',{name:'Post reply'}).click();
   await page.getByText('Because both loading and support placement are symmetric.').waitFor();
   await page.getByRole('link',{name:'Account',exact:true}).click();
+  await page.getByRole('button',{name:'Sign out',exact:true}).click();
+  await page.getByLabel('Profile name').fill('another-player');
+  await page.getByLabel('Passphrase').fill('another synthetic passphrase');
+  await page.getByRole('button',{name:'Create local profile'}).click();
+  await page.getByText(/0 day synced streak.*Local profile/).waitFor();
+  await page.reload();
+  await page.getByText(/0 day synced streak.*Local profile/).waitFor();
   await page.getByRole('button',{name:'Sign out',exact:true}).click();
   await page.getByLabel('Profile name').fill('local-student');
   await page.getByLabel('Passphrase').fill('local synthetic passphrase');

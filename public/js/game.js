@@ -44,7 +44,7 @@ export function cleanProgress(value, catalogue) {
   const hasQuestion = Array.isArray(catalogue)
     ? id => catalogue.some(e => e.questions.some(q => q.id === id)) : catalogue.hasQuestion;
   if (value.best && typeof value.best === 'object') {
-    for (const [id,score] of Object.entries(value.best).slice(0,6050)) {
+    for (const [id,score] of Object.entries(value.best).slice(0,6100)) {
       const size = getSize(id);
       if (size && Number.isInteger(score) && score >= 0 && score <= size) clean.best[id] = score;
     }

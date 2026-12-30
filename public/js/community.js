@@ -1,5 +1,5 @@
 import { esc } from './catalog.js?v=1.2.0';
-import { indiaDay, streak } from './game.js?v=1.1.0';
+import { indiaDay, streak } from './game.js?v=1.3.0';
 
 export const channels = [
   ['aee-civil','AEE Civil'],
@@ -21,21 +21,24 @@ async function api(path,options) {
   return data;
 }
 export async function refreshSession() {
-  try { Object.assign(authState,await api('account/session')); }
+  try { Object.assign(authState,{syncId:null},await api('account/session')); }
   finally { authState.ready = true; }
   return authState;
 }
 export async function recordStreak(day) {
-  if (!authState.user || day!==indiaDay()) return null;
+  const {syncId} = authState;
+  if (!syncId || day!==indiaDay()) return null;
   if (!authState.days.includes(day)) {
-    const data = await api('account/streak',post());
+    const data = await api('account/streak',post({syncId}));
+    if (syncId!==authState.syncId) return null;
+    if (!data.days.includes(day)) throw new Error('The server did not confirm today’s streak.');
     authState.days = data.days;
   }
   return authState.days;
 }
-function signPath(signIn) {
+function signPath() {
   const hash = /^#(?:community|account|progress)/.test(location.hash) ? location.hash : '#account';
-  return (signIn?'/signin-with-chatgpt':'/signout-with-chatgpt')+'?return_to='+encodeURIComponent('/'+hash);
+  return '/signin-with-chatgpt?return_to='+encodeURIComponent('/'+hash);
 }
 let googleLibrary;
 function googleService() {
@@ -86,7 +89,9 @@ export async function mountGoogleSignIn(main,onSession) {
         status.textContent = 'Signing in…';
         try {
           await api('account/google',post({credential}));
-          onSession(await refreshSession());
+          const session = await refreshSession();
+          if (session.user?.provider!=='google') throw new Error('Google verified your account, but this browser did not save the session. Allow cookies for Exam Arena and retry.');
+          onSession(session);
         } catch (error) { showError(error); }
       }
     });
@@ -101,7 +106,7 @@ function headline(title,description) {
 }
 export function accountPage(days) {
   const user = authState.user;
-  const hostedLink = authState.hosted ? '<a class="button secondary" target="_top" href="'+signPath(true)+'">Continue with ChatGPT</a>' : '';
+  const hostedLink = authState.hosted ? '<button type="button" class="button secondary" data-account="site">Continue with ChatGPT</button>' : '';
   const localForm = authState.local ? `<form class="community-compose" id="local-profile">
       <h2>Local profile</h2><p>Use a profile name and passphrase. Your streak and discussion posts are saved on this computer.</p>
       <label>Profile name<input name="name" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_\\-]{3,30}" required></label>
@@ -110,16 +115,18 @@ export function accountPage(days) {
       <button class="button secondary" name="mode" value="create">Create local profile</button></div>
     </form>` : '';
   const alternatives = localForm || hostedLink;
+  const googleButton = '<div id="google-button"></div><button type="button" class="button secondary" data-account="google" hidden>Retry Google sign-in</button>';
   const signIn = !authState.ready ? '<p>Checking account availability…</p>' :
     authState.google ? `<h2>Sign in with Google</h2><p>Use your Gmail or Google Account for your study streak and discussion groups.</p>
-      <div id="google-button"></div><button type="button" class="button secondary" data-account="google" hidden>Retry Google sign-in</button>
+      ${googleButton}
       ${alternatives ? `<details class="section"><summary>${authState.local?'Use an offline profile':'Use an existing ChatGPT profile'}</summary>${alternatives}</details>` : ''}` :
     alternatives || '<p class="section-note">Sign-in is unavailable on this deployment. Guest practice is open.</p>';
   return `<div class="page-narrow">${headline('Your account','Sign in to save your study streak and join exam discussion groups.')}
   <div class="panel">
   ${user ? `<h2>${esc(user.alias)}</h2><p>${streak(days,indiaDay())} day synced streak · ${user.provider==='google'?'Google':user.provider==='local'?'Local profile':'ChatGPT'}</p>
-  ${user.provider!=='site' ? '<button class="button secondary" data-account="signout" type="button">Sign out</button>' :
-    '<a class="button secondary" target="_top" href="'+signPath(false)+'">Sign out</a>'}` :
+    <button class="button secondary" data-account="signout" type="button">Sign out</button>
+    ${user.provider==='site' && authState.google ? `<section class="section"><h2>Switch to Google</h2>
+      <p>Your Google profile has its own streak and discussion history.</p>${googleButton}</section>` : ''}` :
     signIn}
   <p id="account-status" class="form-message" role="status"></p></div></div>`;
 }
@@ -206,7 +213,13 @@ export function bindSocial(main,onSession) {
         await mountGoogleSignIn(main,onSession);
       } else if (button.dataset.account==='signout') {
         await api('account/signout',post());
+        window.google?.accounts?.id?.disableAutoSelect?.();
         onSession(await refreshSession());
+      } else if (button.dataset.account==='site') {
+        await api('account/use-site',post());
+        const session = await refreshSession();
+        if (session.user?.provider==='site') onSession(session);
+        else location.assign(signPath());
       } else {
         const view = main.querySelector('#community-view');
         const channel = view.dataset.channel;
