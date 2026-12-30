@@ -1,14 +1,17 @@
 import { episodes, exams, officialSources } from './content.js';
-import { cleanProgress, filterEpisodes, indiaDay, newProgress, orderedQuestions, remaining, streak, summarize } from './game.js?v=1.1.0';
+import { cleanProgress, filterEpisodes, indiaDay, newProgress, orderedQuestions, remaining, streak, summarize } from './game.js?v=1.3.0';
 import { resourcePage, supportEvent, staffPage, staffEvent, bindStaff } from './resources.js';
 import { EPISODE_COUNT, EPISODE_SIZE, getSeason, getRound, findQuestion, sprintForDay, tracks } from './seasons.js';
 import { getPaperRound } from './papers.js';
 import { seasonShortcut, seasonDirectory, seasonResults, seasonPage, paperVault, paperResults, patternDirectory, patternBrief } from './catalog.js?v=1.2.0';
 import { getPatternEpisode, getPatternQuestion } from './exam-patterns.js?v=1.2.0';
-import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.2.0';
+import { accountPage, communityPage, bindSocial, authState, refreshSession, recordStreak, mountGoogleSignIn } from './community.js?v=1.3.0';
 import { frequencyView } from './frequency.js';
+import { raceSetup, raceBoard, positionRunners, raceFinish, trophyCase, cupFor } from './race.js?v=1.3.0';
 
 const main = document.querySelector('main');
+const onPages = location.hostname === 'vinsymoyya.github.io';
+const liveOrigin = 'https://exam-arena.vinsyoffice.chatgpt.site/';
 const STORAGE = 'exam-arena-progress-v1';
 const DRAFT = 'exam-arena-round-v1';
 const playable = id => getRound(id) ?? getPaperRound(id) ?? getPatternEpisode(id);
@@ -29,7 +32,40 @@ let lastRoute = '';
 let seasonTrack = 'all';
 let seasonTerm = '';
 let seasonPageNumber = 1;
-let syncDays = [];
+let savingStreak = false;
+let failedStreak = null;
+const currentDays = () => authState.user ? authState.days : progress.days;
+
+function streakMessage() {
+  if (onPages) return `<a class="text-link" href="${liveOrigin}#account">Play on the live app to sync your streak ↗</a>`;
+  if (!authState.user) return '<a class="text-link" href="#account">Sign in before your next round to save a streak →</a>';
+  if (savingStreak) return 'Saving your streak…';
+  if (failedStreak===indiaDay()) return 'Couldn’t save your streak. '+action('retry-streak','Retry save','secondary');
+  return authState.days.includes(indiaDay()) ? 'Today’s streak saved to your account.' : '';
+}
+async function syncStreak(day) {
+  const {syncId} = authState;
+  if (!syncId || day!==indiaDay() || savingStreak) return;
+  const key = 'arena-pending-day-'+syncId;
+  savingStreak = true;
+  failedStreak = null;
+  const status = main.querySelector('#streak-status');
+  if (status) status.textContent = 'Saving your streak…';
+  try {
+    try { localStorage.setItem(key,day); } catch { /* Retry in this tab if needed. */ }
+    await recordStreak(day);
+    try { localStorage.removeItem(key); } catch { /* Repeated saves are idempotent. */ }
+  } catch {
+    if (authState.syncId===syncId) failedStreak = day;
+  } finally {
+    if (authState.syncId===syncId) {
+      savingStreak = false;
+      const message = main.querySelector('#streak-status');
+      if (message) message.innerHTML = streakMessage();
+      if (['account','home','progress'].includes(route())) render();
+    }
+  }
+}
 
 function restoreDraft(current) {
   if (!/^(play\/|daily$|replay$)/.test(current)) return null;
@@ -69,14 +105,25 @@ const heading = (title, description, eyebrow) => `<div class="subhead"><p class=
 function focusTo(selector) {
   main.querySelector(selector)?.focus({ preventScroll: true });
 }
+function showQuestion() {
+  render();
+  focusTo('#question');
+  const track = main.querySelector('.race-board');
+  const controls = main.querySelector('.play-actions');
+  if (controls.getBoundingClientRect().bottom > innerHeight || track.getBoundingClientRect().top < 0) {
+    track.scrollIntoView({block:'start'});
+  }
+}
 function episodeCard(e) {
   const n = e.number ?? episodes.indexOf(e) + 1;
   const best = progress.best[e.id];
   const count = e.size ?? EPISODE_SIZE;
+  const cup = cupFor(best,count);
   return `<a class="episode-card art-${e.art} tone-${e.colour}" href="#play/${e.id}">
     <span class="cover-art" aria-hidden="true"></span><span class="card-index">EP. ${String(n).padStart(2,'0')}</span>
     <span class="card-detail"><span class="card-subject">${e.subject}</span><h3>${e.title}</h3>
     <small>${count} questions · ~${e.size ? e.minutes : 20} min${best === undefined ? '' : ' · Best ' + best + '/' + count}</small></span>
+    ${cup ? `<img class="card-cup" width="48" height="48" src="./assets/cup-${cup.toLowerCase()}.png" alt="${cup} cup">` : ''}
     <span class="card-play" aria-hidden="true">↗</span></a>`;
 }
 function cardResults() {
@@ -96,13 +143,14 @@ function library(isHome) {
 }
 function home() {
   const today = indiaDay();
-  const d = streak([...progress.days,...syncDays], today);
+  const d = streak(currentDays(), today);
   return `<section class="hero" aria-labelledby="hero-title"><div class="hero-content">
-    <p class="eyebrow"><span class="signal"></span> The competitive exam playground</p>
+    <p class="eyebrow"><span class="signal"></span> Indian competitive exams</p>
     <h1 id="hero-title">Train like a<br><em>contender.</em></h1>
-    <p class="hero-copy">Play bite-sized quiz episodes, chase your personal best and make exam prep stick.</p>
+    <p class="hero-copy">Race the pacer, build a streak and win cups in 25-question exam challenges.</p>
     <div class="button-row"><a href="#play/polity" class="button primary"><span aria-hidden="true">▶</span> Play an episode</a>
     <a href="#episodes" class="button secondary">Browse episodes <span aria-hidden="true">↗</span></a></div></div></section>
+    ${onPages ? `<p class="pages-notice">Guest play saves progress here. <a class="text-link" href="${liveOrigin}#account">Play with a Google streak ↗</a></p>` : ''}
     <div class="score-strip" aria-label="Your arena stats">
       <div class="score-cell"><span class="score-icon" aria-hidden="true">ϟ</span><div><strong>${progress.xp} XP</strong><small>earned</small></div></div>
       <div class="score-cell"><span class="score-icon" aria-hidden="true">◇</span><div><strong>${d} day${d === 1 ? '' : 's'}</strong><small>streak</small></div></div>
@@ -116,8 +164,9 @@ function stats() {
   const recent = (savedIds.length ? savedIds.slice(-20).reverse() : episodes.map(e=>e.id)).map(playable).filter(Boolean);
   return `<div class="page-narrow">${heading('Your scoreboard','See your personal bests and practise the questions you missed. Scores and the replay queue stay in this browser.','MY STATS')}
     <div class="stats-grid"><div class="panel"><strong class="stat-big">${progress.xp}</strong>XP earned</div>
-    <div class="panel"><strong class="stat-big">${streak([...progress.days,...syncDays], indiaDay())}</strong>Day streak <a class="text-link" href="#account">${authState.user?'Synced':'Sync →'}</a></div>
+    <div class="panel"><strong class="stat-big">${streak(currentDays(), indiaDay())}</strong>Day streak <a class="text-link" href="#account">${authState.user?'Account':'Sign in →'}</a></div>
     <div class="panel"><strong class="stat-big">${accuracy}</strong>Accuracy</div></div>
+    ${trophyCase(progress.best,catalogue.size)}
     <section class="panel"><h2>Replay missed questions</h2><p>${progress.misses.length ? progress.misses.length + ' in your queue. Answer one correctly to clear it.' : 'Your queue is clear. Missed or skipped answers appear here after an episode.'}</p>
     <a class="button ${progress.misses.length ? 'primary' : 'secondary'}" href="${progress.misses.length ? '#replay' : '#episodes'}">${progress.misses.length ? 'Start a replay →' : 'Browse episodes →'}</a></section>
     <section class="section"><h2>Personal bests</h2><ul class="progress-list">${recent.map(e => `<li><a href="#play/${e.id}"><span>${e.title}${e.season ? ' · Season '+e.season : ''}</span><strong>${e.id in progress.best ? progress.best[e.id] + '/' + e.size : 'Play →'}</strong></a></li>`).join('')}</ul></section>
@@ -132,6 +181,7 @@ function brief(mode, episode) {
     ${episode?.guide ? patternBrief(episode.guide) : ''}
     <section class="panel brief"><h2>Before the whistle</h2><p>${episode ? episode.questions.length + ' questions. Get a worked explanation after each answer.' : daily ? 'You have 90 seconds to finish five questions. See explanations at the finish.' : 'Take your time and see the reasoning after each answer.'}</p>
     ${episode ? `<blockquote>${episode.cue}</blockquote>` : ''}
+    ${daily ? '<p>Three correct answers earn bronze, four earn silver and five earn gold.</p>' : raceSetup(episode?.questions.length ?? Math.min(progress.misses.length,10))}
     <div class="button-row">${action(daily ? 'start-timed' : 'start', daily ? 'Start 90-second sprint →' : episode?.isMock ? 'Start untimed quiz →' : 'Start round →')}
     ${daily ? '<a class="button secondary" href="#season/1">Find 35-question untimed quizzes</a>' : episode?.guide ? '<a class="button secondary" href="#patterns">More exam patterns</a>' : '<a class="button secondary" href="#episodes">More episodes</a>'}
     ${episode?.source ? '<a class="button secondary" target="_blank" rel="noopener noreferrer" href="'+episode.source+'">Official paper ↗</a>' : ''}</div></section></div>`;
@@ -146,6 +196,7 @@ function quiz() {
     <div class="quiz-label"><span>Question ${run.index + 1} of ${run.questions.length}</span>
     ${elapsed ? `<span class="timer" id="timer" role="timer" aria-label="Seconds remaining">${remaining(run.deadline)}s</span>` : '<span>'+ (run.isMock ? 'Untimed quiz' : 'Guided practice') +'</span>'}</div>
     <div class="quiz-progress" aria-hidden="true">${run.questions.map((_,i) => `<span class="${i < run.index ? 'done' : i === run.index ? 'active' : ''}"></span>`).join('')}</div>
+    ${raceBoard(run)}
     <section class="panel question-panel"><h2 id="question" tabindex="-1">${q.prompt}</h2>
     <div class="answers" role="group" aria-labelledby="question">${q.options.map((option, i) => {
       const state = marked && i === q.answer ? ' right' : marked && i === answered ? ' wrong' : '';
@@ -161,8 +212,9 @@ function quiz() {
 function results() {
   const { correct, xp, attempted } = run.result;
   return `<div class="page-narrow">${heading(run.timedOut ? 'Time’s up' : 'Round complete',run.title,'THE SCOREBOARD')}
-    <section class="panel summary-panel"><div class="result-count">${correct}/${run.questions.length}</div>
+    <section class="panel summary-panel">${raceFinish(run)}<div class="result-count">${correct}/${run.questions.length}</div>
       <p>${attempted} answered · <strong>+${xp} XP</strong>${storageProblem ? ' · Browser storage unavailable for this session' : ''}</p>
+      ${attempted ? `<div role="status" id="streak-status">${streakMessage()}</div>` : ''}
       <div class="button-row">${action('again','Play again →')}<a href="#episodes" class="button secondary">More episodes</a><a href="#progress" class="button clear-button">My stats</a>
       ${run.mode !== 'replay' ? action('share','Share score','clear-button') : ''}</div>
       <p class="form-message" id="share-status" role="status" hidden></p></section>
@@ -176,6 +228,10 @@ function route() {
 }
 function render() {
   const current = route();
+  if (onPages && /^(account|community|resources|staff)(\/|$)/.test(current)) {
+    location.replace(liveOrigin+'#'+current);
+    return;
+  }
   if (current !== lastRoute) {
     clearInterval(interval);
     interval = null;
@@ -210,7 +266,8 @@ function render() {
   }
   else if (current === 'papers') main.innerHTML = paperVault(frequencyView());
   else if (current === 'account') {
-    main.innerHTML = accountPage(syncDays);
+    main.innerHTML = accountPage(authState.days);
+    if (authState.user) main.querySelector('.panel').insertAdjacentHTML('beforeend',`<div role="status" id="streak-status">${streakMessage()}</div>`);
     void mountGoogleSignIn(main,updateSession);
   }
   else if (current === 'community' || current.startsWith('community/')) {
@@ -224,7 +281,10 @@ function render() {
     const episode = current.startsWith('play/') ? playable(current.slice(5)) : null;
     if (episode || current === 'daily' || current === 'replay') {
       if (run?.result) main.innerHTML = results();
-      else if (run) main.innerHTML = quiz();
+      else if (run) {
+        main.innerHTML = quiz();
+        positionRunners(main,run);
+      }
       else main.innerHTML = brief(episode ? 'episode' : current === 'daily' ? 'sprint' : 'replay', episode);
     } else {
       main.innerHTML = `${heading('Off the track','This page could not be found.','EXAM ARENA')}<a class="button primary" href="#home">Back to Arena →</a>`;
@@ -241,11 +301,11 @@ function start(timed) {
   const seed = mode === 'sprint' ? day : String(Date.now());
   run = { mode, episodeId: episode?.id, isMock:episode?.isMock, title: episode?.title ?? (mode === 'sprint' ? 'Daily Sprint' : 'Replay Round'), day,
     questions: orderedQuestions(questions, seed), index: 0, answers: [], selected: null, checked: false,
+    goal:Number(main.querySelector('[name=race-goal]:checked')?.value ?? 80),syncId:authState.syncId,
     seed,deadline: timed ? Date.now() + 90_000 : null, result: null, timedOut: false };
   saveDraft();
   if (timed) interval = setInterval(tick, 200);
-  render();
-  focusTo('#question');
+  showQuestion();
 }
 function tick() {
   if (!run || run.result || run.deadline === null) return;
@@ -274,6 +334,10 @@ function submitAnswer(skip) {
   saveDraft();
   render();
   focusTo('#feedback');
+  const feedback = main.querySelector('#feedback');
+  if (main.querySelector('.play-actions').getBoundingClientRect().bottom - feedback.getBoundingClientRect().top > innerHeight) {
+    feedback.scrollIntoView({block:'start'});
+  } else main.querySelector('.play-actions').scrollIntoView({block:'nearest'});
 }
 function next() {
   if (!run || run.result || (run.mode !== 'sprint' && !run.checked)) return;
@@ -282,8 +346,7 @@ function next() {
   run.selected = null;
   run.checked = false;
   saveDraft();
-  render();
-  focusTo('#question');
+  showQuestion();
 }
 function finish(timedOut) {
   if (!run || run.result) return;
@@ -294,7 +357,7 @@ function finish(timedOut) {
   run.result = summarize(run.questions, run.answers, current, run);
   saveDraft();
   storeProgress(run.result.progress);
-  if (run.result.attempted) recordStreak(run.day).then(days=>{ if (days) syncDays = days; }).catch(()=>{});
+  if (run.result.attempted && run.syncId===authState.syncId) void syncStreak(indiaDay());
   window.scrollTo(0, 0);
   render();
   main.focus({ preventScroll: true });
@@ -331,14 +394,18 @@ function updateCatalog() {
 function updateSeasonCards() {
   main.querySelector('#season-cards').innerHTML = seasonResults(seasonTrack,seasonTerm,seasonPageNumber);
 }
-function updateSession(data) {
-  syncDays = data?.days ?? [];
+function updateSession() {
+  savingStreak = false;
+  failedStreak = null;
   const current = route();
   if (['home','progress','account'].includes(current) || current.startsWith('community')) render();
   document.querySelector('#account-link').textContent = authState.user ? 'Account' : 'Sign in';
-  const today = indiaDay();
-  if (authState.user && progress.days.includes(today) && !syncDays.includes(today)) {
-    recordStreak(today).then(days=>{ if (days) updateSession({days}); }).catch(()=>{});
+  if (authState.syncId) {
+    const key = 'arena-pending-day-'+authState.syncId;
+    try {
+      if (localStorage.getItem(key)===indiaDay() && !authState.days.includes(indiaDay())) void syncStreak(indiaDay());
+      else localStorage.removeItem(key);
+    } catch { /* Storage can be unavailable in private browsing. */ }
   }
 }
 window.addEventListener('hashchange', () => {
@@ -390,6 +457,10 @@ main.addEventListener('click', event => {
   }
   if (button.dataset.choice !== undefined) choose(Number(button.dataset.choice));
   switch (button.dataset.action) {
+    case 'retry-streak':
+      if (failedStreak===indiaDay()) void syncStreak(failedStreak);
+      else render();
+      break;
     case 'start': start(false); break;
     case 'start-timed': start(true); break;
     case 'check': submitAnswer(false); break;
@@ -408,4 +479,10 @@ main.addEventListener('click', event => {
 bindStaff(main);
 bindSocial(main,updateSession);
 render();
-refreshSession().then(updateSession).catch(()=>{});
+if (onPages) {
+  for (const link of document.querySelectorAll('a[href="#account"],a[href="#resources"],a[href="#community"]')) {
+    link.href = liveOrigin+link.hash;
+  }
+} else {
+  refreshSession().then(updateSession).catch(updateSession);
+}
