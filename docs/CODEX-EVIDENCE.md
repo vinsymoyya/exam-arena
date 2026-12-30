@@ -5,6 +5,19 @@
 **Project start** 10 December 2026, India Standard Time
 **Submission artifacts** [live game](https://exam-arena.vinsyoffice.chatgpt.site) · [public repository](https://github.com/vinsymoyya/exam-arena) · [runnable instructions](../README.md#run-it-locally)
 
+## Race and account release · 30 December 2026
+
+The [full app](https://exam-arena.vinsyoffice.chatgpt.site) and [GitHub Pages edition](https://vinsymoyya.github.io/exam-arena/) share the same quiz code. Pages runs guest practice. The full service handles Google sign-in, synced streaks, discussions and uploads.
+
+| Check | Observed result |
+| --- | --- |
+| Guest gameplay | Selected bronze on Pages, started a 25-question episode, and saw 10 XP and the explanation after a correct answer. Checked the race at 320 CSS pixels locally. |
+| Google sign-in | A hosted profile obscured the Google button. After adding an account switch, the in-app browser failed to retrieve a token through FedCM. Google's popup completed the identity exchange on the live app. |
+| Streak after sign-out | An approved real Google account started at zero days. A 5/5 Daily Sprint earned gold and 85 XP. The server confirmed one day. Signing out and reloading kept the app in guest mode. Signing back in restored the same player and one day, which survived another reload. |
+| Automated coverage | [26 Node checks and 10 browser checks](https://github.com/vinsymoyya/exam-arena/actions/runs/52775407449) passed. Synthetic tests include three separate Google identities and retry after a failed save. [Pages deployment](https://github.com/vinsymoyya/exam-arena/actions/runs/52775836393) succeeded. |
+
+The live check covered one account in the same browser on one day. It did not measure production load or prove a multi-day streak across devices. Scores and trophies stay in the browser. Personal details and sign-in credentials are excluded from this record.
+
 ## The eight stages
 
 | Stage | What happened | Evidence |

@@ -20,7 +20,7 @@ Anyone can play or submit study resources as a guest. Sign in to save your strea
 
 ## Run it locally
 
-Install Node.js 22 or later. On Windows, download and extract the release ZIP, then double-click `start-exam-arena.cmd`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep the launcher window open while you use the app.
+Install Node.js 22 or later. On Windows, download and extract the [release ZIP](https://github.com/vinsymoyya/exam-arena/releases/download/v1.3.1/Exam-Arena-v1.3.1.zip), then double-click `start-exam-arena.cmd`. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep the launcher window open while you use the app.
 
 You can also run this from a checkout or extracted release:
 
