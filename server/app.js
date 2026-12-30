@@ -208,7 +208,7 @@ export function createApp(assets = {}, bundledDigest = '', config = {}) {
       'Referrer-Policy':google && url.protocol === 'http:' ? 'no-referrer-when-downgrade' : 'strict-origin-when-cross-origin',
       'Permissions-Policy':'camera=(), geolocation=(), microphone=()',
       ...(google ? {'Cross-Origin-Opener-Policy':'same-origin-allow-popups'} : {}),
-      'Content-Security-Policy':"default-src 'self'; img-src 'self' blob:; style-src 'self'"+identityHost+"; script-src 'self'"+identityHost+
+      'Content-Security-Policy':"default-src 'self'; img-src 'self' blob:"+(google?' data:':'')+"; style-src 'self'"+identityHost+"; script-src 'self'"+identityHost+
         "; font-src 'self'; connect-src 'self'"+identityHost+"; frame-src 'self'"+identityHost+
         "; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"
     } });

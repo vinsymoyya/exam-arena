@@ -163,7 +163,10 @@ test('Google sign-in UI recovers from a rejected token, syncs the account and si
   let days = [];
   await page.addInitScript(()=>{
     window.google = {accounts:{id:{
-      initialize(settings) { this.settings = settings; },
+      initialize(settings) {
+        if (settings.ux_mode!=='popup' || settings.use_fedcm_for_button!==false) throw new Error('Expected Google popup');
+        this.settings = settings;
+      },
       renderButton(target) {
         const button = document.createElement('button');
         button.textContent = 'Continue with Google';
